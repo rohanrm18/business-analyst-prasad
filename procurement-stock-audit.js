@@ -31,7 +31,7 @@ function audit(x){
   inspections.forEach(q=>{
    const qcId=s(q.id);if(!qcId){issues.push({area:'QC',code:'missing-qc-id',id:g.id});return}
    if(qcIds.has(qcId))issues.push({area:'QC',code:'duplicate-qc-id',id:qcId});qcIds.add(qcId);
-   if(n(q.rejected)>0){
+   if(n(q.accepted)<=0&&n(q.rejected)>0){
     const fabricRejected=(fabricPostingByQc.get(qcId)||[]).length;
     const accessoryRejected=(trimByQc.get(qcId)||[]).length;
     if(fabricRejected||accessoryRejected)issues.push({area:'Rejected material',code:'rejected-quantity-posted-to-usable-stock',id:qcId});
