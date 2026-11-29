@@ -1340,3 +1340,12 @@ Manufacturing orders support `Colour|Size:Qty,Size:Qty; Colour|Size:Qty`. Produc
 - Duplicate return-to-claim links and supplier/bill mismatches are blocked. The helper audit checks duplicate IDs/links, missing return/bill links, invalid statuses and credits exceeding bill total.
 - Files: supplier-debit-notes.js, supplier-ledger.js; tests/supplier-debit-notes.test.cjs. CI syntax and functional test steps added.
 - Limitation: material return supplier is derived from the existing fabric/accessory master; legacy returns with no supplier on the master are not offered for debit-note linking. This is a local-browser register, not a secure multi-user approval or automatic journal posting. User must enter a supplier-confirmed credit/adjustment reference; no GST/tax calculation is inferred.
+
+
+## Material supplier identity and debit-note reconciliation hardening — 29 Nov 2026
+
+- Fabric and accessory supplier-return forms now require selecting a supplier from Supplier master and save both supplier ID and supplier name on the return record.
+- Debit-note claims validate that the supplier on the claim matches the supplier stored on the material return and the selected purchase bill. Legacy returns without a recorded supplier identity are excluded from debit-note linking rather than guessing a vendor from material code/name.
+- Procurement stock audit flags legacy material returns missing supplier ID/name so they can be reviewed and corrected before financial reconciliation.
+- Regression coverage added for supplier identity validation in debit-note and procurement-stock audit tests.
+- Supplier identity is operator-selected at return entry; it is not yet automatically inherited from the original PO/GRN. The return remains a local-browser record and must be checked against the original purchase documents. No automatic accounting journal or GST calculation is created.
