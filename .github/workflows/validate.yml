@@ -15,7 +15,7 @@ jobs:
       - name: Check all application JavaScript syntax
         run: |
           set -e
-          for file in app.js backup-core.js erp.js compliance.js supplier-ledger.js tds-ca-handover.js dispatch.js advanced-workflows.js partial-dispatch.js contractor-payables.js fulfilment-quantity.js inventory-ledger.js dispatch-audit.js production-stock-audit.js procurement-stock-audit.js; do
+          for file in app.js backup-core.js erp.js compliance.js supplier-ledger.js supplier-debit-notes.js tds-ca-handover.js dispatch.js advanced-workflows.js partial-dispatch.js contractor-payables.js fulfilment-quantity.js inventory-ledger.js dispatch-audit.js production-stock-audit.js procurement-stock-audit.js; do
             echo "Checking $file"
             node --check "$file"
           done
@@ -42,6 +42,9 @@ jobs:
 
       - name: Run end-to-end order-to-delivery regression tests
         run: node --test tests/order-to-delivery.test.cjs
+
+      - name: Run supplier debit-note reconciliation tests
+        run: node --test tests/supplier-debit-notes.test.cjs
 
       - name: Run procurement and supplier payables regression tests
         run: node --test tests/procurement-payables.test.cjs
