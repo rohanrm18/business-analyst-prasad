@@ -20,7 +20,7 @@ function audit(x){
   if(!note.returnId)return;
   const rid=String(note.returnId),prior=debitReturnIds.has(rid);
   if(prior)issues.push({area:'Supplier debit note',code:'multiple-debit-notes-for-same-return',id:note.id,returnId:rid});
-  debitReturnIds.add(rid);
+  if(String(note.status)==='Adjusted')debitReturnIds.add(rid);
   if(!returnIds.has(rid))issues.push({area:'Supplier debit note',code:'debit-note-return-not-found',id:note.id,returnId:rid});
  });
  const duplicateKeys=new Map();
