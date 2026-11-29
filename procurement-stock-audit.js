@@ -3,7 +3,7 @@
 'use strict';
 const n=v=>Number(v||0),s=v=>String(v??'').trim(),k=v=>s(v).toLowerCase();
 function audit(x){
- x=x||{};const pos=x.purchaseOrders||[],grns=x.grns||[],fabrics=x.fabricLots||[],accessories=x.accessories||[],cuts=x.fabricCuts||[],trim=x.trimMoves||[],legacyMoves=x.legacyMovements||[],supplierReturns=x.supplierReturns||[],issues=[];
+ x=x||{};const pos=x.purchaseOrders||[],grns=x.grns||[],fabrics=x.fabricLots||[],accessories=x.accessories||[],cuts=x.fabricCuts||[],trim=x.trimMoves||[],legacyMoves=x.legacyMovements||[],supplierReturns=x.supplierReturns||[],stockCounts=x.stockCounts||[],issues=[];
  const poById=new Map(pos.map(p=>[String(p.id),p])),grnById=new Map(grns.map(g=>[String(g.id),g]));
  const fabricPostingByQc=new Map(),trimByQc=new Map();
  fabrics.forEach(f=>(f.qcPostings||[]).forEach(p=>{const a=fabricPostingByQc.get(s(p.qcId))||[];a.push({fabric:f,posting:p});fabricPostingByQc.set(s(p.qcId),a)}));
@@ -23,6 +23,15 @@ function audit(x){
   if(type==='Fabric'){const rows=fabricReturnTotals.get(materialId)||[];rows.push(r);fabricReturnTotals.set(materialId,rows);}
   else if(type==='Accessory'){const rows=accessoryReturnTotals.get(materialId)||[];rows.push(r);accessoryReturnTotals.set(materialId,rows);}
   else issues.push({area:'Supplier return',code:'unsupported-return-material-type',id});
+ });
+ const countIds=new Set();
+ stockCounts.forEach(c=>{const id=s(c.id),type=s(c.materialType),materialId=s(c.materialId),book=Number(c.bookQty),counted=Number(c.countedQty),variance=Number(c.variance);
+  if(!id||countIds.has(id))issues.push({area:'Physical stock count',code:'duplicate-or-missing-count-id',id});countIds.add(id);
+  if(!s(c.reference)||!s(c.reason)||!Number.isFinite(book)||!Number.isFinite(counted)||counted<0||!Number.isFinite(variance)||Math.abs((counted-book)-variance)>.001)issues.push({area:'Physical stock count',code:'invalid-count-reference-or-variance',id});
+  if(!['Pending review','Approved','Rejected'].includes(s(c.status)))issues.push({area:'Physical stock count',code:'invalid-count-review-status',id});
+  if(type==='Fabric'&&!fabrics.some(f=>String(f.id)===materialId))issues.push({area:'Physical stock count',code:'count-references-missing-fabric-roll',id});
+  if(type==='Accessory'&&!accessories.some(a=>String(a.id)===materialId))issues.push({area:'Physical stock count',code:'count-references-missing-accessory',id});
+  if(!['Fabric','Accessory'].includes(type))issues.push({area:'Physical stock count',code:'unsupported-count-material-type',id});
  });
  const rollIds=new Set(fabrics.map(f=>String(f.id))),rollBalance=new Map();
  fabrics.forEach(f=>{const opening=n(f.meters);if(!Number.isFinite(opening)||opening<0)issues.push({area:'Fabric balance',code:'invalid-roll-opening-balance',id:f.id});rollBalance.set(String(f.id),opening)});
@@ -75,7 +84,7 @@ function audit(x){
  }));
  fabrics.forEach(f=>{if(f.grnId&&!grnById.has(String(f.grnId)))issues.push({area:'Fabric inward',code:'orphan-grn-fabric-lot',id:f.id})});
  trim.filter(m=>m.category==='Purchase GRN').forEach(m=>{if(m.grnId&&!grnById.has(String(m.grnId)))issues.push({area:'Accessory inward',code:'orphan-grn-accessory-movement',id:m.id})});
- return {purchaseOrders:pos.length,grns:grns.length,fabricLots:fabrics.length,fabricCuts:cuts.length,accessoryReceipts:trim.filter(m=>m.category==='Purchase GRN').length,accessoryItems:accessories.length,legacyReturnAdjustments:legacyMoves.filter(m=>['supplier return','purchase return','stock adjustment'].includes(k(m.purpose))).length,supplierReturns:supplierReturns.length,issues,ok:issues.length===0};
+ return {purchaseOrders:pos.length,grns:grns.length,fabricLots:fabrics.length,fabricCuts:cuts.length,accessoryReceipts:trim.filter(m=>m.category==='Purchase GRN').length,accessoryItems:accessories.length,legacyReturnAdjustments:legacyMoves.filter(m=>['supplier return','purchase return','stock adjustment'].includes(k(m.purpose))).length,supplierReturns:supplierReturns.length,stockCounts:stockCounts.length,pendingStockCounts:stockCounts.filter(c=>c.status==='Pending review').length,issues,ok:issues.length===0};
 }
 root.PAProcurementStockAudit={audit};if(typeof module!=='undefined'&&module.exports)module.exports={audit};
 })(typeof globalThis!=='undefined'?globalThis:this);
