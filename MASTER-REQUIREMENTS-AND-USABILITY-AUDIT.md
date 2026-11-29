@@ -1391,3 +1391,11 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - A selected source validates the original PO supplier against the chosen Supplier Master record and prevents cumulative returns for that material/GRN from exceeding accepted GRN quantity. Existing physical available-balance checks remain active.
 - The read-only procurement audit flags missing source GRNs, PO mismatches, supplier mismatches, material mismatches, PO-without-GRN references and cumulative returns above accepted GRN quantity.
 - Regression tests cover valid linked returns, orphan source GRNs and cumulative over-return. Historical records are not auto-linked and accounting credits are not posted.
+
+
+## PhonePe-to-ledger matching and voucher review — 29 November 2026
+
+- PhonePe entries can optionally link to an existing supplier payment (outgoing) or customer receipt (incoming). The link requires exact transaction date and amount, enforces direction/type, and prevents a ledger record from being matched more than once.
+- Matching does not create a second payment or receipt, does not post a journal and does not mark the bank statement as reconciled. The PhonePe transaction remains pending bank-statement review.
+- Supplier payment / customer receipt records retain the PhonePe entry ID for traceability. PhonePe screenshot and TDS voucher evidence images can now be opened from their respective registers for review.
+- Added regression tests for both directions, amount/date mismatches, duplicate links and already-linked records. Local browser storage remains device-specific; include evidence in backups and do not treat local matching as bank confirmation.
