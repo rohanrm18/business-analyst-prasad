@@ -1281,3 +1281,12 @@ Manufacturing orders support `Colour|Size:Qty,Size:Qty; Colour|Size:Qty`. Produc
 - Added five functional tests covering matched records, mismatched fabric postings, missing/duplicate QC receipts, excess accessory returns, negative accessory balance, orphan fabric postings and missing accessory masters.
 - Added the module to PWA loading/service-worker caching and CI syntax + functional test steps. The initial module and test commits passed GitHub Actions; the final workflow update is still running and must be checked before declaring the complete CI green.
 - Limitations: this checks browser-local registers and selected reference/quantity invariants only. It does not verify physical fabric meters, physical accessory counts, supplier GRN completeness, cutting yield, actual consumption correctness, or accounting valuation. No ledger cutover is performed.
+
+
+## Purchase-to-material stock reconciliation — 29 November 2026
+
+- Added a read-only procurement audit to Garment Stock → Inventory Migration Preview, covering purchase-order line links, GRN quantities, inspection totals, accepted fabric QC postings, accepted accessory QC postings, roll-number uniqueness and orphan GRN stock references.
+- Fabric accepted QC quantities are checked against the corresponding fabric lot's QC posting, GRN, PO, fabric code and roll. Accessory accepted QC quantities are checked against exactly one Purchase GRN movement, accessory item, PO and GRN.
+- Added five functional test cases for matched records, missing/duplicate postings, accessory mismatches, inspection/PO quantity errors, duplicate rolls and orphan references. Added module loading, service-worker cache and CI syntax/test steps.
+- Audit remains read-only and does not create stock, alter GRNs, repair discrepancies, or migrate the old ledgers. Existing GRN/QC posting workflows remain authoritative.
+- Limitations: supplier invoice/bill matching, supplier physical delivery evidence, fabric quality/yield verification, accessory unit conversions, purchase returns and accounting valuation are not covered by this audit. Browser-local records remain non-concurrent and are not suitable as a secure production database.
