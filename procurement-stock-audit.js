@@ -8,6 +8,15 @@ function audit(x){
  const fabricPostingByQc=new Map(),trimByQc=new Map();
  fabrics.forEach(f=>(f.qcPostings||[]).forEach(p=>{const a=fabricPostingByQc.get(s(p.qcId))||[];a.push({fabric:f,posting:p});fabricPostingByQc.set(s(p.qcId),a)}));
  trim.forEach(m=>{if(m.qcId){const a=trimByQc.get(s(m.qcId))||[];a.push(m);trimByQc.set(s(m.qcId),a)}});
+ const rollIds=new Set(fabrics.map(f=>String(f.id))),rollBalance=new Map();
+ fabrics.forEach(f=>{const opening=n(f.meters);if(!Number.isFinite(opening)||opening<0)issues.push({area:'Fabric balance',code:'invalid-roll-opening-balance',id:f.id});rollBalance.set(String(f.id),opening)});
+ const cutIds=new Set();
+ cuts.forEach(c=>{const id=String(c.id||'');if(!id||cutIds.has(id))issues.push({area:'Fabric balance',code:'duplicate-or-missing-cut-id',id});cutIds.add(id);const rollId=String(c.rollId||'');if(!rollIds.has(rollId)){issues.push({area:'Fabric balance',code:'cut-references-missing-roll',id,rollId});return}const issued=n(c.issued),returned=n(c.returned),used=n(c.used),waste=n(c.waste);if(![issued,returned,used,waste].every(Number.isFinite)||issued<0||returned<0||used<0||waste<0||Math.abs(issued-returned-used-waste)>.001)issues.push({area:'Fabric balance',code:'invalid-cut-meter-reconciliation',id});rollBalance.set(rollId,(rollBalance.get(rollId)||0)-issued+returned)});
+ rollBalance.forEach((balance,id)=>{if(balance<-.001)issues.push({area:'Fabric balance',code:'negative-roll-balance',id,balance})});
+ const accessoryIds=new Set(accessories.map(a=>String(a.id))),accessoryBalance=new Map();
+ accessories.forEach(a=>{const opening=n(a.opening);if(!Number.isFinite(opening)||opening<0)issues.push({area:'Accessory balance',code:'invalid-opening-balance',id:a.id});accessoryBalance.set(String(a.id),opening)});
+ trim.forEach(m=>{const id=String(m.itemId||''),kind=String(m.kind||'').toUpperCase(),qty=n(m.qty);if(!accessoryIds.has(id)){issues.push({area:'Accessory balance',code:'movement-missing-accessory-master',id:m.id,itemId:id});return}if(!['IN','OUT'].includes(kind)||!Number.isFinite(qty)||qty<=0){issues.push({area:'Accessory balance',code:'invalid-accessory-quantity',id:m.id});return}accessoryBalance.set(id,(accessoryBalance.get(id)||0)+(kind==='IN'?qty:-qty))});
+ accessoryBalance.forEach((balance,id)=>{if(balance<-.001)issues.push({area:'Accessory balance',code:'negative-accessory-balance',id,balance})});
  const seenRolls=new Map();fabrics.forEach(f=>{const roll=k(f.roll);if(!roll)return;const a=seenRolls.get(roll)||[];a.push(f.id);seenRolls.set(roll,a)});
  seenRolls.forEach((ids,roll)=>{if(ids.length>1)issues.push({area:'Fabric inward',code:'duplicate-roll-number',id:ids.join(',')})});
  const qcIds=new Set();
@@ -43,7 +52,7 @@ function audit(x){
  }));
  fabrics.forEach(f=>{if(f.grnId&&!grnById.has(String(f.grnId)))issues.push({area:'Fabric inward',code:'orphan-grn-fabric-lot',id:f.id})});
  trim.filter(m=>m.category==='Purchase GRN').forEach(m=>{if(m.grnId&&!grnById.has(String(m.grnId)))issues.push({area:'Accessory inward',code:'orphan-grn-accessory-movement',id:m.id})});
- return {purchaseOrders:pos.length,grns:grns.length,fabricLots:fabrics.length,accessoryReceipts:trim.filter(m=>m.category==='Purchase GRN').length,issues,ok:issues.length===0};
+ return {purchaseOrders:pos.length,grns:grns.length,fabricLots:fabrics.length,fabricCuts:cuts.length,accessoryReceipts:trim.filter(m=>m.category==='Purchase GRN').length,accessoryItems:accessories.length,issues,ok:issues.length===0};
 }
 root.PAProcurementStockAudit={audit};if(typeof module!=='undefined'&&module.exports)module.exports={audit};
 })(typeof globalThis!=='undefined'?globalThis:this);
