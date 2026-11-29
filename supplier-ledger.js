@@ -27,7 +27,7 @@ function enhance(){
  const debitNotes=read('pa_supplier_debit_notes_v1',[]);
  const materialReturns=read('pa_material_supplier_returns_v1',[]);
  const fabricMasters=read('pa_fabric_lots_v1',[]),accessoryMasters=read('pa_trim_items_v1',[]);
- const returnSupplier=r=>{const m=(r.materialType==='Fabric'?fabricMasters:accessoryMasters).find(x=>String(x.id)===String(r.materialId));return String(r.supplier||m?.supplier||'').trim();};
+ const returnSupplier=r=>String(r.supplier||'').trim();
  const debitBox=document.createElement('section');debitBox.className='card';debitBox.id='supplier-debit-note-box';
  const eligibleReturns=materialReturns.filter(r=>!debitNotes.some(n=>n.returnId===r.id)&&returnSupplier(r));
  const returnOptions=eligibleReturns.map(r=>'<option value="'+esc(r.id)+'">'+esc(returnSupplier(r))+' · '+esc(r.code||r.name||r.roll||r.materialId)+' · '+esc(r.qty)+' '+esc(r.unit)+' · '+esc(r.reference)+'</option>').join('');
