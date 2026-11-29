@@ -38,7 +38,8 @@ function audit(x){
   if(settled>total+.009)issues.push({area:'Purchase bill',code:'bill-settlements-exceed-total',id,total,settled});
   billPayments.forEach(p=>{if(key(p.supplier)!==key(b.supplier))issues.push({area:'Supplier payment',code:'payment-supplier-mismatch',id:p.id,billId:id});if(n(p.amountPaid)<0||n(p.tdsWithheld)<0)issues.push({area:'Supplier payment',code:'negative-payment-or-tds',id:p.id});});
   const billAllocations=allocations.filter(a=>String(a.billId)===id);
-  billAllocations.forEach(a=>{const adv=advances.find(v=>String(v.id)===String(a.paymentId));if(!adv)issues.push({area:'Supplier advance',code:'allocation-missing-advance',id:a.id});else if(key(adv.supplier)!==key(b.supplier))issues.push({area:'Supplier advance',code:'allocation-supplier-mismatch',id:a.id});});
+  billAllocations.forEach(a=>{const adv=advances.find(v=>String(v.id)===String(a.paymentId));if(!adv)issues.push({area:'Supplier advance',code:'allocation-missing-advance',id:a.id});else {if(key(adv.supplier)!==key(b.supplier))issues.push({area:'Supplier advance',code:'allocation-supplier-mismatch',id:a.id});if(String(a.poId||'')!==String(b.poId||''))issues.push({area:'Supplier advance',code:'allocation-po-bill-mismatch',id:a.id,billId:id});const linkedPo=pos.find(v=>String(v.id)===String(b.poId));const ref=key(adv.poReference||adv.poId);if(linkedPo&&ref&&ref!==key(linkedPo.id)&&ref!==key(linkedPo.number))issues.push({area:'Supplier advance',code:'advance-po-reference-mismatch',id:adv.id,poId:linkedPo.id});if(linkedPo&&!ref)issues.push({area:'Supplier advance',code:'advance-missing-po-reference',id:adv.id});}});
+
   rows.push({billId:id,supplier:s(b.supplier),invoiceNo:s(b.invoiceNo),poId:s(b.poId),grnCount:billGrns.length,total,cash,tds:withheld,advance:allocated,returns:approvedReturns,debitNotes:adjustedCredits,settled,due});
  });
  grns.forEach(g=>{if(!bills.some(b=>String(b.poId)===String(g.poId)))issues.push({area:'GRN',code:'grn-po-has-no-purchase-bill',id:g.id,poId:g.poId})});
@@ -56,8 +57,10 @@ function audit(x){
  });
  const tdsPaymentIds=new Set();
  tds.forEach(t=>{if(!t.paymentId)return;const p=payments.find(v=>String(v.id)===String(t.paymentId));if(!p)issues.push({area:'TDS',code:'tds-entry-missing-payment',id:t.id});else{if(tdsPaymentIds.has(String(t.paymentId)))issues.push({area:'TDS',code:'duplicate-tds-entry-for-payment',id:t.id});tdsPaymentIds.add(String(t.paymentId));if(Math.abs(n(t.tds)-n(p.tdsWithheld))>.009)issues.push({area:'TDS',code:'tds-entry-payment-amount-mismatch',id:t.id});if(String(t.billId||'')!==String(p.billId||''))issues.push({area:'TDS',code:'tds-entry-bill-mismatch',id:t.id});}});
- advances.forEach(a=>{const used=round(allocations.filter(v=>String(v.paymentId)===String(a.id)).reduce((z,v)=>z+n(v.amount),0));if(used>n(a.amount)+.009)issues.push({area:'Supplier advance',code:'advance-overallocated',id:a.id,amount:n(a.amount),allocated:used});});
- return {bills:bills.length,grns:grns.length,rows,poPayments:poPayments.length,poPaymentTotal:round(poPayments.reduce((a,p)=>a+n(p.amount),0)),poPaymentSuppliers:[...poPaymentTotals.entries()].map(([supplierId,v])=>({supplierId,...v})),issues,ok:issues.length===0};
+ let advanceAllocated=0,advanceUnallocated=0;
+ advances.forEach(a=>{const used=round(allocations.filter(v=>String(v.paymentId)===String(a.id)).reduce((z,v)=>z+n(v.amount),0));advanceAllocated=round(advanceAllocated+used);advanceUnallocated=round(advanceUnallocated+Math.max(0,n(a.amount)-used));if(used>n(a.amount)+.009)issues.push({area:'Supplier advance',code:'advance-overallocated',id:a.id,amount:n(a.amount),allocated:used});const ref=key(a.poReference||a.poId);if(ref){const matches=pos.filter(p=>ref===key(p.id)||ref===key(p.number));if(matches.length!==1)issues.push({area:'Supplier advance',code:matches.length?'advance-po-reference-ambiguous':'advance-po-reference-not-found',id:a.id,reference:a.poReference||a.poId});else if(key(matches[0].vendor||matches[0].supplier)!==key(a.supplier))issues.push({area:'Supplier advance',code:'advance-po-supplier-mismatch',id:a.id,poId:matches[0].id});}});
+
+ return {bills:bills.length,grns:grns.length,rows,advancePayments:advances.length,advanceAllocated,advanceUnallocated,poPayments:poPayments.length,poPaymentTotal:round(poPayments.reduce((a,p)=>a+n(p.amount),0)),poPaymentSuppliers:[...poPaymentTotals.entries()].map(([supplierId,v])=>({supplierId,...v})),issues,ok:issues.length===0};
 }
 root.PAPurchaseBillReconciliation={audit};
 if(typeof module!=='undefined'&&module.exports)module.exports={audit};
