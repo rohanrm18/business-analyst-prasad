@@ -67,7 +67,7 @@ allocationBox.insertAdjacentElement('afterend',contractorBox);
   if(!Number.isFinite(available)||amt>available+0.009)return 'Allocation exceeds the available supplier advance.';
   if(!Number.isFinite(billDue)||amt>billDue+0.009)return 'Allocation exceeds the purchase bill outstanding.';
   if(!Number.isFinite(Number(p.amount))||Number(p.amount)<=0)return 'The selected supplier advance has an invalid recorded amount.';
-  if(String(p.supplier||'').trim().toLowerCase()!==String(b.supplier||'').trim().toLowerCase())return 'Supplier names do not match. No allocation was saved.';
+  if(String(p.supplier||'').trim().toLowerCase()!==String(b.supplier||'').trim().toLowerCase())return 'Supplier names do not match. No allocation was saved.';const poRows=read('pa_purchase_orders_v1',[]),linkedPo=poRows.find(x=>String(x.id)===String(b.poId)),advancePoRef=String(p.poReference||p.poId||'').trim().toLowerCase();if(!linkedPo||!advancePoRef||![String(linkedPo.id||'').toLowerCase(),String(linkedPo.number||'').toLowerCase()].includes(advancePoRef))return 'This advance is not verified against the exact purchase order linked to the bill. Check the saved PO number and use the matching advance; no allocation was saved.';
   if((existing||[]).some(x=>x.paymentId===p.id&&x.billId===b.id&&String(x.date||'')===date&&Math.abs(Number(x.amount||0)-amt)<0.005))return 'This exact advance allocation is already recorded.';
   return '';
  }
