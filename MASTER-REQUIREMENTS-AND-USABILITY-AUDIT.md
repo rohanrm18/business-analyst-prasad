@@ -1416,3 +1416,11 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Images remain in local browser storage with the payment record. Keep verified business backups and original voucher files; shared secure storage is still part of the final backend phase.
 
 - Supplier PO advance entries now also accept a compressed voucher image, retained on the advance record and viewable from the advance register. This is evidence only and does not change the journal posting or allocation status.
+
+
+## TDS deduction and challan voucher images — 29 November 2026
+
+- Contractor bill / TDS deduction entries now accept an optional voucher image, compressed before saving to the local TDS record.
+- Government TDS challan deposit entries now accept an optional bank receipt / challan image, retained with the challan record.
+- Both TDS deduction and challan registers provide a view action for saved images. Existing TDS amount, allocation and challan validation remain unchanged.
+- These images are evidence only; they do not validate tax payment with the bank, alter deduction liability or file a statutory return. Records remain local until secure shared storage is implemented.
