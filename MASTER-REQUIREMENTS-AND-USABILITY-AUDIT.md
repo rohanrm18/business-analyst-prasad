@@ -1384,3 +1384,10 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - If multiple debit notes reference one return, all linked debit-note credits are excluded and the valid approved return credit remains in place pending manual resolution. This prevents multiple adjusted notes from crediting the same return more than once.
 - Added regression tests for duplicate adjusted notes, cross-bill references, supplier mismatch and invalid adjusted amounts. Legacy adjusted debit notes without a return link retain their existing settlement treatment.
 - This is read-only reconciliation; exceptions require a human to correct the underlying local records. No accounting entry is automatically posted.
+
+## Supplier material return source traceability — 29 November 2026
+
+- Fabric returns can be tied to the purchase GRN and PO that created the roll; accessory returns can be tied to the GRN that posted the accessory receipt. The source selector is limited to the selected material, and a source link is required when a reliable GRN link exists. Manual/legacy inward remains available where no GRN source exists.
+- A selected source validates the original PO supplier against the chosen Supplier Master record and prevents cumulative returns for that material/GRN from exceeding accepted GRN quantity. Existing physical available-balance checks remain active.
+- The read-only procurement audit flags missing source GRNs, PO mismatches, supplier mismatches, material mismatches, PO-without-GRN references and cumulative returns above accepted GRN quantity.
+- Regression tests cover valid linked returns, orphan source GRNs and cumulative over-return. Historical records are not auto-linked and accounting credits are not posted.
