@@ -1359,3 +1359,11 @@ Implemented a read-only `purchase-bill-reconciliation.js` helper and a supplier-
 ## Supplier advance and PO allocation matching — 29 November 2026
 
 Hardened supplier advance allocation so a saved advance can only be applied to a bill whose linked purchase order matches the advance's recorded PO reference exactly (PO ID or generated PO number), in addition to the existing supplier identity, available advance and bill outstanding checks. Reconciliation now checks advance-to-PO reference existence/ambiguity, PO supplier identity, allocation PO-to-bill consistency, over-allocation, and reports allocated versus available advance balances. PO-level supplier payments remain a distinct unallocated register and are not deducted from invoice balances unless explicitly allocated through the supported supplier advance workflow. Added regression tests for PO mismatch and allocation totals. GitHub Actions syntax and full functional-test workflow passed on commit `62de41569dd25401caf5298257758db788210259`. This remains browser-local; it does not establish multi-user approval or secure accounting identity.
+
+
+## Supplier advance allocation integrity audit — 29 November 2026
+
+- Hardened the read-only purchase-bill reconciliation so an advance allocation reduces bill outstanding only when its source advance and target bill exist, supplier identity matches, the advance PO reference matches the bill's exact PO ID/number, the allocation PO link matches the bill, amount is positive and finite, and the allocation has a confirmed posted/already-posted journal marker.
+- Added audit flags for duplicate/missing allocation IDs, missing source advance or target bill, invalid amounts, supplier mismatch and unconfirmed journal status. Invalid allocations remain visible as exceptions and do not reduce supplier bill due or consume the valid advance balance in the reconciliation.
+- Added regression tests for orphan/negative allocations, supplier and journal mismatch, and duplicate allocation IDs.
+- This is a read-only audit of local records. The journal marker is not an independent ledger proof; final server-side immutable posting and approval remain part of the later security/database phase.
