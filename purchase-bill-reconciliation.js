@@ -15,6 +15,19 @@ function audit(x){
   if(!s(b.supplier)||!s(b.invoiceNo)||!Number.isFinite(Number(b.total))||Number(b.total)<=0)issues.push({area:'Purchase bill',code:'invalid-bill-supplier-number-or-total',id});
   if(!b.poId||!po)issues.push({area:'Purchase bill',code:'bill-missing-valid-po-link',id});
   else if(key(po.supplier||po.vendor)!==key(b.supplier))issues.push({area:'Purchase bill',code:'bill-po-supplier-mismatch',id,poId:po.id});
+  if(po&&Array.isArray(b.items)){
+   const mapped=b.items.filter(v=>v.poLineIndex!==null&&v.poLineIndex!==undefined&&Number.isInteger(Number(v.poLineIndex))&&Number(v.poLineIndex)>=0&&Number(v.poLineIndex)<(po.lines||[]).length).length;
+   const described=b.items.filter(v=>v.description||v.qty||v.rate).length;
+   if(described>mapped)issues.push({area:'Purchase bill',code:'bill-has-unmapped-po-lines',id});
+  }
+  if(po&&(po.lines||[]).length){
+   (po.lines||[]).forEach((line,lineIndex)=>{
+    const linkedItems=bills.filter(v=>String(v.poId)===String(po.id)&&key(v.supplier)===key(b.supplier)).flatMap(v=>(v.items||[]).filter(it=>it.poLineIndex!==null&&it.poLineIndex!==undefined&&Number(it.poLineIndex)===lineIndex));
+    const billedQty=linkedItems.reduce((a,it)=>a+n(it.qty),0),acceptedQty=grns.filter(g=>String(g.poId)===String(po.id)&&Number(g.lineIndex)===lineIndex).reduce((a,g)=>a+n(g.accepted),0);
+    if(billedQty>acceptedQty+.001)issues.push({area:'Purchase bill',code:'billed-quantity-exceeds-qc-accepted',id,poId:po.id,lineIndex,billedQty,acceptedQty});
+    if(linkedItems.length&&billedQty>0){const rate=linkedItems.reduce((a,it)=>a+n(it.qty)*n(it.rate),0)/billedQty;if(Math.abs(rate-n(line.rate))>.01)issues.push({area:'Purchase bill',code:'bill-rate-differs-from-po',id,poId:po.id,lineIndex,poRate:n(line.rate),billRate:round(rate)});}
+   });
+  }
   const billGrns=grns.filter(g=>String(g.poId)===String(b.poId));
   if(b.poId&&po&&!billGrns.length)issues.push({area:'Purchase bill',code:'linked-po-has-no-grn',id,poId:b.poId});
   const cash=round(billPayments.reduce((a,p)=>a+n(p.amountPaid),0)),withheld=round(billPayments.reduce((a,p)=>a+n(p.tdsWithheld),0));
