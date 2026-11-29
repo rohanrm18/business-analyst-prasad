@@ -1376,3 +1376,11 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Multiple debit notes referencing one return and debit-note references to missing returns are flagged for review. A pending/disputed note does not replace an approved return credit.
 - Added functional regression tests for adjusted versus pending debit-note handling, duplicate debit notes per return, orphan return references and invalid approved return credits.
 - This remains a read-only reconciliation; it does not auto-create supplier credit notes, infer return-to-bill links, or post accounting/GST entries.
+
+
+## Supplier debit-note linked-return settlement hardening — 29 November 2026
+
+- Reconciliation now permits a linked adjusted debit note to replace a purchase-return credit only when it is the sole debit note linked to that return, targets the same bill, matches the bill supplier when supplier identity is present, and has a positive finite amount.
+- If multiple debit notes reference one return, all linked debit-note credits are excluded and the valid approved return credit remains in place pending manual resolution. This prevents multiple adjusted notes from crediting the same return more than once.
+- Added regression tests for duplicate adjusted notes, cross-bill references, supplier mismatch and invalid adjusted amounts. Legacy adjusted debit notes without a return link retain their existing settlement treatment.
+- This is read-only reconciliation; exceptions require a human to correct the underlying local records. No accounting entry is automatically posted.
