@@ -9,6 +9,7 @@ const fyq=date=>{const [y,m]=date.split('-').map(Number),fy=m>=4?y:y-1,q=m>=4?Ma
 function isContractWork(n){return ['Job work','Contract service'].includes(n);}
 function enhance(){
  const form=$('supplier-payment-form');if(!form||form.dataset.tdsEnhanced)return;form.dataset.tdsEnhanced='1';
+ document.querySelectorAll('[data-supplier-payment-voucher]').forEach(b=>b.onclick=()=>{const p=read('pa_supplier_payments_v1',[]).find(x=>x.id===b.dataset.supplierPaymentVoucher);if(p?.voucherImage)window.open(p.voucherImage,'_blank','noopener');});
  const billSelect=form.elements.billId,paid=form.elements.amountPaid,tdsField=form.elements.tdsWithheld;
  if(!billSelect||!paid||!tdsField)return;
  const panel=document.createElement('div');panel.id='supplier-tds-panel';panel.innerHTML=
@@ -99,7 +100,7 @@ allocationBox.insertAdjacentElement('afterend',contractorBox);
  [billSelect,form.elements.date,$('sp-nature'),$('sp-applicable'),$('sp-type'),$('sp-pan'),$('sp-base')].forEach(el=>el&&el.addEventListener('change',()=>{if(el===billSelect)match();else calc();}));
  paid.addEventListener('input',suggestBase);$('sp-pan').addEventListener('input',calc);$('sp-base').addEventListener('input',()=>{$('sp-base').dataset.manual='1';calc();});match();
 }
-document.addEventListener('submit',e=>{
+document.addEventListener('submit',async e=>{
  const form=e.target;if(!form||form.id!=='supplier-payment-form')return;
  e.preventDefault();e.stopImmediatePropagation();
  const bills=read('pa_purchase_bills_v1',[]),payments=read('pa_supplier_payments_v1',[]),tds=read('pa_tds_entries_v1',[]);
@@ -117,7 +118,8 @@ document.addEventListener('submit',e=>{
   if(base>30000||prior+base>100000)withheld=round(base*rate/100);
  } else if(base>0){alert('Clear the TDS base or choose “Yes — confirmed” after CA review.');return;}
  if(cash+withheld<=0||cash+withheld>due+.009){alert('Cash paid plus TDS withheld must be positive and cannot exceed invoice outstanding '+money(due)+'.');return;}
- const id='SP-'+Date.now()+'-'+Math.floor(Math.random()*10000),payment={id,billId:b.id,supplier:b.supplier,invoiceNo:b.invoiceNo,date:d,amountPaid:round(cash),tdsWithheld:round(withheld),tdsBase:applies==='Yes'?round(base):0,tdsApplicability:applies,tdsRate:withheld?rate:0,tdsNature:nature,tdsPartyType:type,tdsPan:pan,mode:form.elements.mode.value,reference:form.elements.reference.value,notes:form.elements.notes.value,createdAt:new Date().toISOString()};
+ const submitButton=form.querySelector('button[type="submit"],button:not([type])'),voucherFile=form.querySelector('[name="voucherImage"]')?.files?.[0];if(submitButton)submitButton.disabled=true;let voucherImage='';if(voucherFile){try{if(typeof window.prasadCompressVoucherImage!=='function')throw Error('Voucher image processor is unavailable.');voucherImage=await window.prasadCompressVoucherImage(voucherFile);}catch(err){if(submitButton)submitButton.disabled=false;alert('Payment not saved: '+err.message);return;}}
+ const id='SP-'+Date.now()+'-'+Math.floor(Math.random()*10000),payment={id,billId:b.id,supplier:b.supplier,invoiceNo:b.invoiceNo,date:d,amountPaid:round(cash),tdsWithheld:round(withheld),tdsBase:applies==='Yes'?round(base):0,tdsApplicability:applies,tdsRate:withheld?rate:0,tdsNature:nature,tdsPartyType:type,tdsPan:pan,mode:form.elements.mode.value,reference:form.elements.reference.value,notes:form.elements.notes.value,voucherImage,voucherName:voucherFile?.name||'',createdAt:new Date().toISOString()};
  payments.push(payment);save('pa_supplier_payments_v1',payments);
  // Post only the cash and TDS portions separately. The supplier-payable debit is
  // split across two source events so the cash/bank and TDS-payable credits stay correct.
