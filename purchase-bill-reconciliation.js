@@ -5,6 +5,24 @@ const n=v=>Number(v||0), s=v=>String(v??'').trim(), key=v=>s(v).toLowerCase(), r
 function audit(x){
  x=x||{};const pos=x.purchaseOrders||[],grns=x.grns||[],bills=x.bills||[],payments=x.payments||[],poPayments=x.poSupplierPayments||[],suppliers=x.suppliers||[],tds=x.tdsEntries||[],advances=x.advancePayments||[],allocations=x.advanceAllocations||[],returns=x.purchaseReturns||[],notes=x.debitNotes||[],issues=[],rows=[];
  const poById=new Map(pos.map(p=>[String(p.id),p])), billById=new Map(bills.map(b=>[String(b.id),b]));
+ const returnIds=new Set(), validReturns=[], debitReturnIds=new Set();
+ returns.forEach(r=>{
+  const rid=String(r.id||''),bill=billById.get(String(r.billId||'')),amount=Number(r.amount);
+  if(!rid||returnIds.has(rid))issues.push({area:'Purchase return',code:rid?'duplicate-return-id':'missing-return-id',id:rid});
+  if(rid)returnIds.add(rid);
+  if(String(r.status||'').toLowerCase()!=='approved')return;
+  if(!bill)issues.push({area:'Purchase return',code:'approved-return-missing-bill',id:rid,billId:r.billId});
+  if(!Number.isFinite(amount)||amount<=0)issues.push({area:'Purchase return',code:'invalid-approved-return-amount',id:rid,amount:r.amount});
+  if(bill&&r.supplier&&key(r.supplier)!==key(bill.supplier))issues.push({area:'Purchase return',code:'return-supplier-bill-mismatch',id:rid,billId:bill.id});
+  if(bill&&Number.isFinite(amount)&&amount>0&&(!r.supplier||key(r.supplier)===key(bill.supplier)))validReturns.push(r);
+ });
+ notes.forEach(note=>{
+  if(!note.returnId)return;
+  const rid=String(note.returnId),prior=debitReturnIds.has(rid);
+  if(prior)issues.push({area:'Supplier debit note',code:'multiple-debit-notes-for-same-return',id:note.id,returnId:rid});
+  debitReturnIds.add(rid);
+  if(!returnIds.has(rid))issues.push({area:'Supplier debit note',code:'debit-note-return-not-found',id:note.id,returnId:rid});
+ });
  const duplicateKeys=new Map();
  const allocationIds=new Set(), validAllocations=[];
  allocations.forEach(a=>{
@@ -51,7 +69,7 @@ function audit(x){
   if(b.poId&&po&&!billGrns.length)issues.push({area:'Purchase bill',code:'linked-po-has-no-grn',id,poId:b.poId});
   const cash=round(billPayments.reduce((a,p)=>a+n(p.amountPaid),0)),withheld=round(billPayments.reduce((a,p)=>a+n(p.tdsWithheld),0));
   const allocated=round(validAllocations.filter(a=>String(a.billId)===id).reduce((a,v)=>a+n(v.amount),0));
-  const approvedReturns=round(returns.filter(r=>String(r.billId)===id&&String(r.status).toLowerCase()==='approved').reduce((a,v)=>a+n(v.amount),0));
+  const approvedReturns=round(validReturns.filter(r=>String(r.billId)===id&&!debitReturnIds.has(String(r.id))).reduce((a,v)=>a+n(v.amount),0));
   const adjustedCredits=round(notes.filter(v=>String(v.billId)===id&&v.status==='Adjusted').reduce((a,v)=>a+n(v.amount),0));
   const total=round(b.total),settled=round(cash+withheld+allocated+approvedReturns+adjustedCredits),due=round(total-settled);
   if(settled>total+.009)issues.push({area:'Purchase bill',code:'bill-settlements-exceed-total',id,total,settled});
