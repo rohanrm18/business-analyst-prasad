@@ -1424,3 +1424,5 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Government TDS challan deposit entries now accept an optional bank receipt / challan image, retained with the challan record.
 - Both TDS deduction and challan registers provide a view action for saved images. Existing TDS amount, allocation and challan validation remain unchanged.
 - These images are evidence only; they do not validate tax payment with the bank, alter deduction liability or file a statutory return. Records remain local until secure shared storage is implemented.
+
+- TDS contractor-bill entry now rejects non-finite amounts, invalid dates, missing bill numbers and duplicate contractor bill numbers. Challan deposits reject future dates in addition to existing BSR, serial and positive-amount checks.
