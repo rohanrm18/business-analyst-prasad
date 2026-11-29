@@ -3,11 +3,18 @@
 'use strict';
 const n=v=>Number(v||0),s=v=>String(v??'').trim(),k=v=>s(v).toLowerCase();
 function audit(x){
- x=x||{};const pos=x.purchaseOrders||[],grns=x.grns||[],fabrics=x.fabricLots||[],accessories=x.accessories||[],cuts=x.fabricCuts||[],trim=x.trimMoves||[],issues=[];
+ x=x||{};const pos=x.purchaseOrders||[],grns=x.grns||[],fabrics=x.fabricLots||[],accessories=x.accessories||[],cuts=x.fabricCuts||[],trim=x.trimMoves||[],legacyMoves=x.legacyMovements||[],issues=[];
  const poById=new Map(pos.map(p=>[String(p.id),p])),grnById=new Map(grns.map(g=>[String(g.id),g]));
  const fabricPostingByQc=new Map(),trimByQc=new Map();
  fabrics.forEach(f=>(f.qcPostings||[]).forEach(p=>{const a=fabricPostingByQc.get(s(p.qcId))||[];a.push({fabric:f,posting:p});fabricPostingByQc.set(s(p.qcId),a)}));
  trim.forEach(m=>{if(m.qcId){const a=trimByQc.get(s(m.qcId))||[];a.push(m);trimByQc.set(s(m.qcId),a)}});
+ legacyMoves.forEach(m=>{
+  const purpose=k(m.purpose),isReturn=purpose==='supplier return'||purpose==='purchase return',isAdjustment=purpose==='stock adjustment';
+  if(!isReturn&&!isAdjustment)return;
+  if(!s(m.reference)||!s(m.item)||!s(m.unit))issues.push({area:'Legacy stock movement',code:'return-or-adjustment-missing-reference-or-item',id:m.id});
+  if(isReturn&&String(m.direction).toUpperCase()!=='OUT')issues.push({area:'Supplier return',code:'supplier-return-not-outward',id:m.id});
+  issues.push({area:isReturn?'Supplier return':'Stock adjustment',code:'legacy-movement-not-linked-to-material-master',id:m.id});
+ });
  const rollIds=new Set(fabrics.map(f=>String(f.id))),rollBalance=new Map();
  fabrics.forEach(f=>{const opening=n(f.meters);if(!Number.isFinite(opening)||opening<0)issues.push({area:'Fabric balance',code:'invalid-roll-opening-balance',id:f.id});rollBalance.set(String(f.id),opening)});
  const cutIds=new Set();
@@ -57,7 +64,7 @@ function audit(x){
  }));
  fabrics.forEach(f=>{if(f.grnId&&!grnById.has(String(f.grnId)))issues.push({area:'Fabric inward',code:'orphan-grn-fabric-lot',id:f.id})});
  trim.filter(m=>m.category==='Purchase GRN').forEach(m=>{if(m.grnId&&!grnById.has(String(m.grnId)))issues.push({area:'Accessory inward',code:'orphan-grn-accessory-movement',id:m.id})});
- return {purchaseOrders:pos.length,grns:grns.length,fabricLots:fabrics.length,fabricCuts:cuts.length,accessoryReceipts:trim.filter(m=>m.category==='Purchase GRN').length,accessoryItems:accessories.length,issues,ok:issues.length===0};
+ return {purchaseOrders:pos.length,grns:grns.length,fabricLots:fabrics.length,fabricCuts:cuts.length,accessoryReceipts:trim.filter(m=>m.category==='Purchase GRN').length,accessoryItems:accessories.length,legacyReturnAdjustments:legacyMoves.filter(m=>['supplier return','purchase return','stock adjustment'].includes(k(m.purpose))).length,issues,ok:issues.length===0};
 }
 root.PAProcurementStockAudit={audit};if(typeof module!=='undefined'&&module.exports)module.exports={audit};
 })(typeof globalThis!=='undefined'?globalThis:this);
