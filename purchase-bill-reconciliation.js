@@ -14,7 +14,7 @@ function audit(x){
   if(!id)issues.push({area:'Purchase bill',code:'missing-bill-id',id});
   if(!s(b.supplier)||!s(b.invoiceNo)||!Number.isFinite(Number(b.total))||Number(b.total)<=0)issues.push({area:'Purchase bill',code:'invalid-bill-supplier-number-or-total',id});
   if(!b.poId||!po)issues.push({area:'Purchase bill',code:'bill-missing-valid-po-link',id});
-  else if(key(po.supplier)!==key(b.supplier))issues.push({area:'Purchase bill',code:'bill-po-supplier-mismatch',id,poId:po.id});
+  else if(key(po.supplier||po.vendor)!==key(b.supplier))issues.push({area:'Purchase bill',code:'bill-po-supplier-mismatch',id,poId:po.id});
   const billGrns=grns.filter(g=>String(g.poId)===String(b.poId));
   if(b.poId&&po&&!billGrns.length)issues.push({area:'Purchase bill',code:'linked-po-has-no-grn',id,poId:b.poId});
   const cash=round(billPayments.reduce((a,p)=>a+n(p.amountPaid),0)),withheld=round(billPayments.reduce((a,p)=>a+n(p.tdsWithheld),0));
