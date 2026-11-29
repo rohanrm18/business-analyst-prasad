@@ -1298,3 +1298,11 @@ Manufacturing orders support `Colour|Size:Qty,Size:Qty; Colour|Size:Qty`. Produc
 - Flags negative roll/accessory balances, invalid opening quantities, duplicate/missing cutting IDs, cutting records referencing unknown rolls, invalid meter reconciliation, accessory movements referencing missing masters, and invalid accessory quantities.
 - Added regression tests for negative fabric balance, negative accessory balance, duplicate cut IDs, unknown roll references and missing accessory masters. The inventory preview now shows the number of fabric cuts and accessory masters included in the audit.
 - Read-only only. It does not modify any opening quantity, inward, issue, return, cutting or accessory ledger record. Supplier returns, physical stock counts, unit conversions and valuation are not yet reconciled.
+
+
+## Rejected material, returns and adjustment safeguards — 29 November 2026
+
+- Procurement audit now flags fully rejected QC lines if a fabric or accessory stock posting exists for the rejected quantity. Mixed accepted/rejected inspections remain valid when only the accepted quantity is posted.
+- The preview now reads the legacy general stock movement register and surfaces Supplier return / Purchase return / Stock adjustment records. These are explicitly flagged as not linked to the coded fabric-roll or accessory masters; supplier returns must be outward movements and must carry traceable item/unit/reference details.
+- No structured supplier-return/debit-note workflow or physical stock-count approval ledger currently exists. These records remain review exceptions rather than being silently included in coded material balances. No stock data is changed by this audit.
+- Regression coverage added for rejected-QC posting, valid mixed QC, legacy supplier return direction, missing references and unlinked adjustments.
