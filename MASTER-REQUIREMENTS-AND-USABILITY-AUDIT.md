@@ -1405,3 +1405,5 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 
 - Added PhonePe as an explicit payment mode to supplier invoice payments, supplier PO advances and customer receipts. The existing PhonePe voucher desk can match an incoming screenshot transaction to the saved customer receipt or outgoing screenshot to the supplier payment using exact amount/date checks.
 - Matching remains evidence linkage only; it does not duplicate receipts/payments or prove bank settlement. The original bank statement must still be reviewed.
+
+- Additional matching safeguard: only supplier payments/customer receipts recorded as PhonePe or UPI can be matched to a PhonePe screenshot. Cash and cheque entries are rejected even if date and amount happen to match.
