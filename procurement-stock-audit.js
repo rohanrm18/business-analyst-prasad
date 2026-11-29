@@ -20,6 +20,7 @@ function audit(x){
   const id=s(r.id),type=s(r.materialType),materialId=s(r.materialId),qty=Number(r.qty);
   if(!id||returnIds.has(id))issues.push({area:'Supplier return',code:'duplicate-or-missing-return-id',id});returnIds.add(id);
   if(!s(r.reference)||!s(r.reason)||!Number.isFinite(qty)||qty<=0)issues.push({area:'Supplier return',code:'invalid-return-reference-reason-or-quantity',id});
+  if(!s(r.supplier)||!s(r.supplierId))issues.push({area:'Supplier return',code:'supplier-return-missing-supplier-identity',id});
   if(type==='Fabric'){const rows=fabricReturnTotals.get(materialId)||[];rows.push(r);fabricReturnTotals.set(materialId,rows);}
   else if(type==='Accessory'){const rows=accessoryReturnTotals.get(materialId)||[];rows.push(r);accessoryReturnTotals.set(materialId,rows);}
   else issues.push({area:'Supplier return',code:'unsupported-return-material-type',id});
