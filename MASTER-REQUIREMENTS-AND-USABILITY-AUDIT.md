@@ -1414,3 +1414,5 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Supplier invoice payment entry now accepts an optional JPG, PNG or WebP voucher image. The image is compressed before storage and attached to the payment record; payment history provides a view action.
 - The attachment is evidence only. It does not alter the cash/TDS amount, payment mode, accounting journal or bank reconciliation status.
 - Images remain in local browser storage with the payment record. Keep verified business backups and original voucher files; shared secure storage is still part of the final backend phase.
+
+- Supplier PO advance entries now also accept a compressed voucher image, retained on the advance record and viewable from the advance register. This is evidence only and does not change the journal posting or allocation status.
