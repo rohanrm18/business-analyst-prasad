@@ -1329,3 +1329,14 @@ Manufacturing orders support `Colour|Size:Qty,Size:Qty; Colour|Size:Qty`. Produc
 - Approve & post marks the count Approved and creates a unique adjustment posting marker. The material running balance applies the approved variance exactly once; rejected and pending counts do not affect balances.
 - Added audit checks for approved counts without a posting marker, duplicate posting markers, and postings attached to non-approved counts.
 - Approval is currently a local-browser action and is not a secure identity or role-enforced approval. Concurrent multi-device approval and server-side immutable adjustment posting remain for the final database/security phase.
+
+
+## Supplier material-return debit-note reconciliation — 29 Nov 2026
+
+- Added a supplier debit-note claim register linked to a recorded fabric/accessory supplier return and a purchase bill for the same supplier.
+- Captures supplier debit-note reference, date and confirmed claim amount; material quantity is not converted into money automatically.
+- Claims progress through Pending supplier credit, Accepted, Disputed and Adjusted. An adjustment requires a supplier credit-note / bill-adjustment reference.
+- Only claims marked Adjusted reduce the linked supplier bill outstanding and the available amount for later payment/advance allocation. Pending, accepted and disputed claims do not reduce outstanding.
+- Duplicate return-to-claim links and supplier/bill mismatches are blocked. The helper audit checks duplicate IDs/links, missing return/bill links, invalid statuses and credits exceeding bill total.
+- Files: supplier-debit-notes.js, supplier-ledger.js; tests/supplier-debit-notes.test.cjs. CI syntax and functional test steps added.
+- Limitation: material return supplier is derived from the existing fabric/accessory master; legacy returns with no supplier on the master are not offered for debit-note linking. This is a local-browser register, not a secure multi-user approval or automatic journal posting. User must enter a supplier-confirmed credit/adjustment reference; no GST/tax calculation is inferred.
