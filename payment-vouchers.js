@@ -34,5 +34,5 @@ const oldRender=window.render;window.render=function(){if(page==='phonepe'){root
 const oldMore=window.more;window.more=function(){const h=oldMore(),marker='<div class="settingrow" data-go="styleCosts">',link='<div class="settingrow" data-go="phonepe"><span class="settingicon">₹</span><div><b>PhonePe & TDS voucher desk</b><small>PhonePe transaction entry · TDS voucher image proofs</small></div><span class="settingend">›</span></div>';return h.replace(marker,link+marker);};
 const oldKeys=window.backupKeys;window.backupKeys=function(){return [...oldKeys(),...Object.values(KEYS)];};
 const oldRestore=window.restoreBusinessBackup;window.restoreBusinessBackup=function(file){if(!file)return;oldRestore(file);};
-window.prasadPhonePeValidate=validatePhonePeEntry;window.prasadPhonePeMatchValidate=validatePhonePeMatch;
+window.prasadCompressVoucherImage=compressImage;window.prasadPhonePeValidate=validatePhonePeEntry;window.prasadPhonePeMatchValidate=validatePhonePeMatch;
 })();
