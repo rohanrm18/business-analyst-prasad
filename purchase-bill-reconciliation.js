@@ -3,7 +3,7 @@
 'use strict';
 const n=v=>Number(v||0), s=v=>String(v??'').trim(), key=v=>s(v).toLowerCase(), round=v=>Math.round((n(v)+Number.EPSILON)*100)/100;
 function audit(x){
- x=x||{};const pos=x.purchaseOrders||[],grns=x.grns||[],bills=x.bills||[],payments=x.payments||[],tds=x.tdsEntries||[],advances=x.advancePayments||[],allocations=x.advanceAllocations||[],returns=x.purchaseReturns||[],notes=x.debitNotes||[],issues=[],rows=[];
+ x=x||{};const pos=x.purchaseOrders||[],grns=x.grns||[],bills=x.bills||[],payments=x.payments||[],poPayments=x.poSupplierPayments||[],suppliers=x.suppliers||[],tds=x.tdsEntries||[],advances=x.advancePayments||[],allocations=x.advanceAllocations||[],returns=x.purchaseReturns||[],notes=x.debitNotes||[],issues=[],rows=[];
  const poById=new Map(pos.map(p=>[String(p.id),p])), billById=new Map(bills.map(b=>[String(b.id),b]));
  const duplicateKeys=new Map();
  bills.forEach(b=>{const k=key(b.supplier)+'|'+key(b.invoiceNo);if(key(b.invoiceNo)){const a=duplicateKeys.get(k)||[];a.push(b.id);duplicateKeys.set(k,a)}});
@@ -42,10 +42,22 @@ function audit(x){
   rows.push({billId:id,supplier:s(b.supplier),invoiceNo:s(b.invoiceNo),poId:s(b.poId),grnCount:billGrns.length,total,cash,tds:withheld,advance:allocated,returns:approvedReturns,debitNotes:adjustedCredits,settled,due});
  });
  grns.forEach(g=>{if(!bills.some(b=>String(b.poId)===String(g.poId)))issues.push({area:'GRN',code:'grn-po-has-no-purchase-bill',id:g.id,poId:g.poId})});
+ const poPaymentRefs=new Set(),poPaymentTotals=new Map();
+ poPayments.forEach(p=>{
+  const id=String(p.id||''),sid=String(p.supplierId||''),amount=Number(p.amount);
+  if(!id||!sid||!Number.isFinite(amount)||amount<=0)issues.push({area:'PO supplier payment',code:'invalid-po-payment-id-supplier-or-amount',id});
+  const ref=key(p.reference),refKey=sid+'|'+ref;
+  if(ref&&poPaymentRefs.has(refKey))issues.push({area:'PO supplier payment',code:'duplicate-po-payment-reference',id});
+  if(ref)poPaymentRefs.add(refKey);
+  const master=suppliers.find(v=>String(v.id)===sid);
+  if(!master)issues.push({area:'PO supplier payment',code:'po-payment-missing-supplier-master',id});
+  else if(key(master.name)!==key(p.supplier))issues.push({area:'PO supplier payment',code:'po-payment-supplier-name-mismatch',id});
+  const prior=poPaymentTotals.get(sid)||{supplier:s(p.supplier),amount:0,count:0};prior.amount=round(prior.amount+n(p.amount));prior.count++;poPaymentTotals.set(sid,prior);
+ });
  const tdsPaymentIds=new Set();
  tds.forEach(t=>{if(!t.paymentId)return;const p=payments.find(v=>String(v.id)===String(t.paymentId));if(!p)issues.push({area:'TDS',code:'tds-entry-missing-payment',id:t.id});else{if(tdsPaymentIds.has(String(t.paymentId)))issues.push({area:'TDS',code:'duplicate-tds-entry-for-payment',id:t.id});tdsPaymentIds.add(String(t.paymentId));if(Math.abs(n(t.tds)-n(p.tdsWithheld))>.009)issues.push({area:'TDS',code:'tds-entry-payment-amount-mismatch',id:t.id});if(String(t.billId||'')!==String(p.billId||''))issues.push({area:'TDS',code:'tds-entry-bill-mismatch',id:t.id});}});
  advances.forEach(a=>{const used=round(allocations.filter(v=>String(v.paymentId)===String(a.id)).reduce((z,v)=>z+n(v.amount),0));if(used>n(a.amount)+.009)issues.push({area:'Supplier advance',code:'advance-overallocated',id:a.id,amount:n(a.amount),allocated:used});});
- return {bills:bills.length,grns:grns.length,rows,issues,ok:issues.length===0};
+ return {bills:bills.length,grns:grns.length,rows,poPayments:poPayments.length,poPaymentTotal:round(poPayments.reduce((a,p)=>a+n(p.amount),0)),poPaymentSuppliers:[...poPaymentTotals.entries()].map(([supplierId,v])=>({supplierId,...v})),issues,ok:issues.length===0};
 }
 root.PAPurchaseBillReconciliation={audit};
 if(typeof module!=='undefined'&&module.exports)module.exports={audit};
