@@ -5,7 +5,7 @@ const n=v=>Number(v||0), s=v=>String(v??'').trim(), key=v=>s(v).toLowerCase(), r
 function audit(x){
  x=x||{};const pos=x.purchaseOrders||[],grns=x.grns||[],bills=x.bills||[],payments=x.payments||[],poPayments=x.poSupplierPayments||[],suppliers=x.suppliers||[],tds=x.tdsEntries||[],advances=x.advancePayments||[],allocations=x.advanceAllocations||[],returns=x.purchaseReturns||[],notes=x.debitNotes||[],issues=[],rows=[];
  const poById=new Map(pos.map(p=>[String(p.id),p])), billById=new Map(bills.map(b=>[String(b.id),b]));
- const returnIds=new Set(), validReturns=[], debitReturnIds=new Set();
+ const returnIds=new Set(), validReturns=[], debitReturnIds=new Set(), linkedNotes=new Map();
  returns.forEach(r=>{
   const rid=String(r.id||''),bill=billById.get(String(r.billId||'')),amount=Number(r.amount);
   if(!rid||returnIds.has(rid))issues.push({area:'Purchase return',code:rid?'duplicate-return-id':'missing-return-id',id:rid});
@@ -18,10 +18,24 @@ function audit(x){
  });
  notes.forEach(note=>{
   if(!note.returnId)return;
-  const rid=String(note.returnId),prior=debitReturnIds.has(rid);
-  if(prior)issues.push({area:'Supplier debit note',code:'multiple-debit-notes-for-same-return',id:note.id,returnId:rid});
-  if(String(note.status)==='Adjusted')debitReturnIds.add(rid);
+  const rid=String(note.returnId),group=linkedNotes.get(rid)||[];
+  group.push(note);linkedNotes.set(rid,group);
   if(!returnIds.has(rid))issues.push({area:'Supplier debit note',code:'debit-note-return-not-found',id:note.id,returnId:rid});
+ });
+ linkedNotes.forEach((group,rid)=>{
+  if(group.length>1){group.forEach(note=>issues.push({area:'Supplier debit note',code:'multiple-debit-notes-for-same-return',id:note.id,returnId:rid}));return;}
+  const note=group[0],ret=returns.find(r=>String(r.id)===rid),bill=ret&&billById.get(String(ret.billId||''));
+  if(String(note.status)!=='Adjusted')return;
+  if(!ret||!bill||String(note.billId||'')!==String(ret.billId||'')){
+   issues.push({area:'Supplier debit note',code:'debit-note-return-bill-mismatch',id:note.id,returnId:rid,billId:note.billId});return;
+  }
+  if(note.supplier&&key(note.supplier)!==key(bill.supplier)){
+   issues.push({area:'Supplier debit note',code:'debit-note-return-supplier-mismatch',id:note.id,returnId:rid});return;
+  }
+  if(!Number.isFinite(Number(note.amount))||Number(note.amount)<=0){
+   issues.push({area:'Supplier debit note',code:'invalid-adjusted-debit-note-amount',id:note.id,returnId:rid});return;
+  }
+  debitReturnIds.add(rid);
  });
  const duplicateKeys=new Map();
  const allocationIds=new Set(), validAllocations=[];
@@ -70,7 +84,7 @@ function audit(x){
   const cash=round(billPayments.reduce((a,p)=>a+n(p.amountPaid),0)),withheld=round(billPayments.reduce((a,p)=>a+n(p.tdsWithheld),0));
   const allocated=round(validAllocations.filter(a=>String(a.billId)===id).reduce((a,v)=>a+n(v.amount),0));
   const approvedReturns=round(validReturns.filter(r=>String(r.billId)===id&&!debitReturnIds.has(String(r.id))).reduce((a,v)=>a+n(v.amount),0));
-  const adjustedCredits=round(notes.filter(v=>String(v.billId)===id&&v.status==='Adjusted').reduce((a,v)=>a+n(v.amount),0));
+  const adjustedCredits=round(notes.filter(v=>String(v.billId)===id&&v.status==='Adjusted'&&!v.returnId).reduce((a,v)=>a+n(v.amount),0)+notes.filter(v=>String(v.billId)===id&&v.status==='Adjusted'&&v.returnId&&debitReturnIds.has(String(v.returnId))).reduce((a,v)=>a+n(v.amount),0));
   const total=round(b.total),settled=round(cash+withheld+allocated+approvedReturns+adjustedCredits),due=round(total-settled);
   if(settled>total+.009)issues.push({area:'Purchase bill',code:'bill-settlements-exceed-total',id,total,settled});
   billPayments.forEach(p=>{if(key(p.supplier)!==key(b.supplier))issues.push({area:'Supplier payment',code:'payment-supplier-mismatch',id:p.id,billId:id});if(n(p.amountPaid)<0||n(p.tdsWithheld)<0)issues.push({area:'Supplier payment',code:'negative-payment-or-tds',id:p.id});});
