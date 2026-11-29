@@ -1290,3 +1290,11 @@ Manufacturing orders support `Colour|Size:Qty,Size:Qty; Colour|Size:Qty`. Produc
 - Added five functional test cases for matched records, missing/duplicate postings, accessory mismatches, inspection/PO quantity errors, duplicate rolls and orphan references. Added module loading, service-worker cache and CI syntax/test steps.
 - Audit remains read-only and does not create stock, alter GRNs, repair discrepancies, or migrate the old ledgers. Existing GRN/QC posting workflows remain authoritative.
 - Limitations: supplier invoice/bill matching, supplier physical delivery evidence, fabric quality/yield verification, accessory unit conversions, purchase returns and accounting valuation are not covered by this audit. Browser-local records remain non-concurrent and are not suitable as a secure production database.
+
+
+## Material running-balance reconciliation — 29 November 2026
+
+- Extended procurement stock diagnostics to recompute fabric roll balances from accepted inward meters less cutting issues plus reusable returns, and accessory balances from opening quantities plus all inward movements less outward movements.
+- Flags negative roll/accessory balances, invalid opening quantities, duplicate/missing cutting IDs, cutting records referencing unknown rolls, invalid meter reconciliation, accessory movements referencing missing masters, and invalid accessory quantities.
+- Added regression tests for negative fabric balance, negative accessory balance, duplicate cut IDs, unknown roll references and missing accessory masters. The inventory preview now shows the number of fabric cuts and accessory masters included in the audit.
+- Read-only only. It does not modify any opening quantity, inward, issue, return, cutting or accessory ledger record. Supplier returns, physical stock counts, unit conversions and valuation are not yet reconciled.
