@@ -6,8 +6,10 @@ function validateClaim(input,returns,bills,notes){
  const r=(returns||[]).find(x=>x.id===input.returnId),b=(bills||[]).find(x=>x.id===input.billId);
  if(!r)return 'Choose a recorded material supplier return.';
  if(!b)return 'Choose a valid supplier purchase bill.';
- const supplier=String(input.supplier||'').trim().toLowerCase();
- if(!supplier||supplier!==String(b.supplier||'').trim().toLowerCase())return 'The return supplier and purchase bill supplier must match.';
+ const supplier=String(input.supplier||'').trim().toLowerCase(),returnSupplier=String(r.supplier||'').trim().toLowerCase();
+ if(!returnSupplier)return 'This legacy material return has no supplier identity. Record a new return with its supplier selected.';
+ if(!supplier||supplier!==returnSupplier)return 'The selected supplier must match the supplier recorded on the material return.';
+ if(supplier!==String(b.supplier||'').trim().toLowerCase())return 'The material return supplier and purchase bill supplier must match.';
  if((notes||[]).some(x=>x.returnId===r.id))return 'This material return is already linked to a debit-note claim.';
  const amount=Number(input.amount);
  if(!Number.isFinite(amount)||amount<=0)return 'Enter a positive debit-note amount.';
@@ -20,7 +22,9 @@ function audit(returns,bills,notes){
  const issues=[],ids=new Set(),linked=new Set(),returnIds=new Set((returns||[]).map(x=>String(x.id)));
  (notes||[]).forEach(x=>{
   if(!x.id||ids.has(String(x.id)))issues.push({code:'duplicate-or-missing-debit-note-id',id:x.id});ids.add(String(x.id));
-  if(!returnIds.has(String(x.returnId)))issues.push({code:'debit-note-missing-return',id:x.id});
+  const linkedReturn=(returns||[]).find(r=>String(r.id)===String(x.returnId));
+  if(!linkedReturn)issues.push({code:'debit-note-missing-return',id:x.id});
+  else if(!String(linkedReturn.supplier||'').trim()||String(linkedReturn.supplier).trim().toLowerCase()!==String(x.supplier||'').trim().toLowerCase())issues.push({code:'debit-note-return-supplier-mismatch',id:x.id});
   if(linked.has(String(x.returnId)))issues.push({code:'return-linked-to-multiple-debit-notes',id:x.id});linked.add(String(x.returnId));
   if(!(bills||[]).some(b=>String(b.id)===String(x.billId)&&String(b.supplier||'').trim().toLowerCase()===String(x.supplier||'').trim().toLowerCase()))issues.push({code:'debit-note-bill-supplier-mismatch',id:x.id});
   if(!Number.isFinite(Number(x.amount))||Number(x.amount)<=0||!String(x.debitNoteNo||'').trim())issues.push({code:'invalid-debit-note-amount-or-reference',id:x.id});
