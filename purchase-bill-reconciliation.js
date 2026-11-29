@@ -8,7 +8,7 @@ function audit(x){
  const duplicateKeys=new Map();
  const allocationIds=new Set(), validAllocations=[];
  allocations.forEach(a=>{
-  const aid=String(a.id||''),adv=advances.find(v=>String(v.id)===String(a.paymentId)),bill=bills.find(v=>String(v.id)===String(a.billId));
+  const aid=String(a.id||''),duplicateId=!!aid&&allocationIds.has(aid),adv=advances.find(v=>String(v.id)===String(a.paymentId)),bill=bills.find(v=>String(v.id)===String(a.billId));
   if(!aid||allocationIds.has(aid))issues.push({area:'Supplier advance',code:aid?'duplicate-allocation-id':'missing-allocation-id',id:aid});
   if(aid)allocationIds.add(aid);
   const amount=Number(a.amount);
@@ -22,7 +22,7 @@ function audit(x){
    if(!po||!ref||![key(po.id),key(po.number)].includes(ref))issues.push({area:'Supplier advance',code:'allocation-po-reference-mismatch',id:aid,billId:bill.id});
    if(String(a.poId||'')!==String(bill.poId||''))issues.push({area:'Supplier advance',code:'allocation-po-bill-mismatch',id:aid,billId:bill.id});
    if(!['posted','already-posted'].includes(String(a.accountingPosting||'')))issues.push({area:'Supplier advance',code:'allocation-journal-not-confirmed',id:aid});
-   if(Number.isFinite(amount)&&amount>0&&key(adv.supplier)===key(bill.supplier)&&po&&ref&&[key(po.id),key(po.number)].includes(ref)&&String(a.poId||'')===String(bill.poId||'')&&['posted','already-posted'].includes(String(a.accountingPosting||'')))validAllocations.push(a);
+   if(Number.isFinite(amount)&&amount>0&&key(adv.supplier)===key(bill.supplier)&&po&&ref&&[key(po.id),key(po.number)].includes(ref)&&String(a.poId||'')===String(bill.poId||'')&&['posted','already-posted'].includes(String(a.accountingPosting||''))&&!duplicateId)validAllocations.push(a);
   }
  });
  bills.forEach(b=>{const k=key(b.supplier)+'|'+key(b.invoiceNo);if(key(b.invoiceNo)){const a=duplicateKeys.get(k)||[];a.push(b.id);duplicateKeys.set(k,a)}});
