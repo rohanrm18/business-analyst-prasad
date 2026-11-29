@@ -20,7 +20,7 @@ function audit(x){
    const described=b.items.filter(v=>v.description||v.qty||v.rate).length;
    if(described>mapped)issues.push({area:'Purchase bill',code:'bill-has-unmapped-po-lines',id});
   }
-  if(po&&(po.lines||[]).length){
+  if(po&&(po.lines||[]).length&&bills.find(v=>String(v.poId)===String(po.id)&&key(v.supplier)===key(b.supplier))?.id===b.id){
    (po.lines||[]).forEach((line,lineIndex)=>{
     const linkedItems=bills.filter(v=>String(v.poId)===String(po.id)&&key(v.supplier)===key(b.supplier)).flatMap(v=>(v.items||[]).filter(it=>it.poLineIndex!==null&&it.poLineIndex!==undefined&&Number(it.poLineIndex)===lineIndex));
     const billedQty=linkedItems.reduce((a,it)=>a+n(it.qty),0),acceptedQty=grns.filter(g=>String(g.poId)===String(po.id)&&Number(g.lineIndex)===lineIndex).reduce((a,g)=>a+n(g.accepted),0);
