@@ -77,3 +77,11 @@ test('supplier advance allocation cannot exceed advance or bill balance and reje
   assert.match(validate(1000, 5000, 5000, [{ paymentId: 'ADV-1', billId: 'BILL-1', date: '2026-11-27', amount: 1000 }]), /already recorded/);
   assert.equal(validate(1000, 5000, 5000), '');
 });
+
+test('supplier advance allocation requires exact PO ID or generated PO number match', () => {
+  const advance = { id: 'ADV-1', accountingPosting: 'posted', amount: 5000, supplier: 'Fabric House', poReference: 'PA-PO-20261127-001' };
+  const bill = { id: 'BILL-1', poId: 'PO-1', supplier: 'Fabric House' };
+  const purchaseOrders = [{ id: 'PO-1', number: 'PA-PO-20261127-001', vendor: 'Fabric House' }];
+  assert.equal(supplier.validateAdvanceAllocation(advance, bill, 1000, '2026-11-27', 5000, 5000, [], purchaseOrders), '');
+  assert.match(supplier.validateAdvanceAllocation({ ...advance, poReference: 'PA-PO-WRONG' }, bill, 1000, '2026-11-27', 5000, 5000, [], purchaseOrders), /exact purchase order/);
+});
