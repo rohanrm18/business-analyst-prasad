@@ -1306,3 +1306,11 @@ Manufacturing orders support `Colour|Size:Qty,Size:Qty; Colour|Size:Qty`. Produc
 - The preview now reads the legacy general stock movement register and surfaces Supplier return / Purchase return / Stock adjustment records. These are explicitly flagged as not linked to the coded fabric-roll or accessory masters; supplier returns must be outward movements and must carry traceable item/unit/reference details.
 - No structured supplier-return/debit-note workflow or physical stock-count approval ledger currently exists. These records remain review exceptions rather than being silently included in coded material balances. No stock data is changed by this audit.
 - Regression coverage added for rejected-QC posting, valid mixed QC, legacy supplier return direction, missing references and unlinked adjustments.
+
+
+## Supplier material return workflow — 29 November 2026
+
+- Added separate supplier-return records for fabric rolls and accessory masters, including material identity, quantity, unit, supplier return/debit-note reference, reason, date and recorded status.
+- Return quantities are checked against current available roll meters or accessory pieces before saving. Fabric and accessory running balances now subtract recorded supplier returns.
+- Inventory migration preview includes the supplier-return ledger and subtracts returns when checking negative material balances; duplicate IDs, missing references/reasons, invalid quantities and missing material references are flagged.
+- This is a recorded operational return, not a supplier debit-note accounting posting or approval workflow. Existing local browser storage remains the data store; server-side permissions and multi-user concurrency are still deferred to the final security/database phase.
