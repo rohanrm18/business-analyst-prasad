@@ -1367,3 +1367,12 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Added audit flags for duplicate/missing allocation IDs, missing source advance or target bill, invalid amounts, supplier mismatch and unconfirmed journal status. Invalid allocations remain visible as exceptions and do not reduce supplier bill due or consume the valid advance balance in the reconciliation. Duplicate allocation IDs are excluded from the valid settlement total to prevent double-counting.
 - Added regression tests for orphan/negative allocations, supplier and journal mismatch, and duplicate allocation IDs.
 - This is a read-only audit of local records. The journal marker is not an independent ledger proof; final server-side immutable posting and approval remain part of the later security/database phase.
+
+
+## Purchase return and supplier debit-note double-counting controls — 29 November 2026
+
+- Purchase-bill reconciliation now validates approved purchase-return rows before reducing bill due: the bill must exist, the return amount must be positive and finite, and a recorded supplier must match the bill supplier. Missing/duplicate return IDs, orphan bill links, invalid amounts and supplier mismatches are flagged; invalid return credits do not reduce outstanding.
+- If a supplier debit note is marked Adjusted and explicitly references the same purchase-return ID, the approved return amount is not also deducted. The adjusted debit note is counted instead, preventing the same commercial return from reducing the bill twice.
+- Multiple debit notes referencing one return and debit-note references to missing returns are flagged for review. A pending/disputed note does not replace an approved return credit.
+- Added functional regression tests for adjusted versus pending debit-note handling, duplicate debit notes per return, orphan return references and invalid approved return credits.
+- This remains a read-only reconciliation; it does not auto-create supplier credit notes, infer return-to-bill links, or post accounting/GST entries.
