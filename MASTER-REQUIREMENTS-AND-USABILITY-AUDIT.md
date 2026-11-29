@@ -1399,3 +1399,9 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Matching does not create a second payment or receipt, does not post a journal and does not mark the bank statement as reconciled. The PhonePe transaction remains pending bank-statement review.
 - Supplier payment / customer receipt records retain the PhonePe entry ID for traceability. PhonePe screenshot and TDS voucher evidence images can now be opened from their respective registers for review.
 - Added regression tests for both directions, amount/date mismatches, duplicate links and already-linked records. Local browser storage remains device-specific; include evidence in backups and do not treat local matching as bank confirmation.
+
+
+## PhonePe payment mode across customer, supplier and advance entries — 29 November 2026
+
+- Added PhonePe as an explicit payment mode to supplier invoice payments, supplier PO advances and customer receipts. The existing PhonePe voucher desk can match an incoming screenshot transaction to the saved customer receipt or outgoing screenshot to the supplier payment using exact amount/date checks.
+- Matching remains evidence linkage only; it does not duplicate receipts/payments or prove bank settlement. The original bank statement must still be reviewed.
