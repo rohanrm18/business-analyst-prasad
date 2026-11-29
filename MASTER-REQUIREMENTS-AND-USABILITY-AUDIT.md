@@ -1321,3 +1321,11 @@ Manufacturing orders support `Colour|Size:Qty,Size:Qty; Colour|Size:Qty`. Produc
 - Added roll-wise physical meter counts and accessory-wise physical piece counts, capturing the book balance at count time, physical quantity, variance, count-sheet reference, reason, date and Pending review status.
 - Count records are non-posting: saving a count does not adjust stock. The inventory preview validates count IDs, material references, variance arithmetic, required references/reasons and review status, and reports pending counts.
 - Approval/rejection controls and posting an approved variance into the material ledger remain pending; this is deliberately not auto-adjusted because local browser identity is not a secure approver identity.
+
+
+## Material stock count approval and adjustment posting — 29 November 2026
+
+- Added a review list on fabric and accessory stock screens for pending physical counts, showing the recorded book quantity, physical quantity, variance, reference, reason and status.
+- Approve & post marks the count Approved and creates a unique adjustment posting marker. The material running balance applies the approved variance exactly once; rejected and pending counts do not affect balances.
+- Added audit checks for approved counts without a posting marker, duplicate posting markers, and postings attached to non-approved counts.
+- Approval is currently a local-browser action and is not a secure identity or role-enforced approval. Concurrent multi-device approval and server-side immutable adjustment posting remain for the final database/security phase.
