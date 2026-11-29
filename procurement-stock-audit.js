@@ -24,11 +24,15 @@ function audit(x){
   else if(type==='Accessory'){const rows=accessoryReturnTotals.get(materialId)||[];rows.push(r);accessoryReturnTotals.set(materialId,rows);}
   else issues.push({area:'Supplier return',code:'unsupported-return-material-type',id});
  });
- const countIds=new Set();
+ const countIds=new Set(); const countPostingIds=new Set();
+
  stockCounts.forEach(c=>{const id=s(c.id),type=s(c.materialType),materialId=s(c.materialId),book=Number(c.bookQty),counted=Number(c.countedQty),variance=Number(c.variance);
   if(!id||countIds.has(id))issues.push({area:'Physical stock count',code:'duplicate-or-missing-count-id',id});countIds.add(id);
   if(!s(c.reference)||!s(c.reason)||!Number.isFinite(book)||!Number.isFinite(counted)||counted<0||!Number.isFinite(variance)||Math.abs((counted-book)-variance)>.001)issues.push({area:'Physical stock count',code:'invalid-count-reference-or-variance',id});
   if(!['Pending review','Approved','Rejected'].includes(s(c.status)))issues.push({area:'Physical stock count',code:'invalid-count-review-status',id});
+  if(c.status==='Approved'&&(!c.posted||!s(c.postingId)||countPostingIds.has(s(c.postingId))))issues.push({area:'Physical stock count',code:'approved-count-missing-or-duplicate-posting',id});
+  if(c.status!=='Approved'&&(c.posted===true||s(c.postingId)))issues.push({area:'Physical stock count',code:'unapproved-count-has-stock-posting',id});
+  if(c.status==='Approved'&&s(c.postingId))countPostingIds.add(s(c.postingId));
   if(type==='Fabric'&&!fabrics.some(f=>String(f.id)===materialId))issues.push({area:'Physical stock count',code:'count-references-missing-fabric-roll',id});
   if(type==='Accessory'&&!accessories.some(a=>String(a.id)===materialId))issues.push({area:'Physical stock count',code:'count-references-missing-accessory',id});
   if(!['Fabric','Accessory'].includes(type))issues.push({area:'Physical stock count',code:'unsupported-count-material-type',id});
