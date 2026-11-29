@@ -1407,3 +1407,10 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Matching remains evidence linkage only; it does not duplicate receipts/payments or prove bank settlement. The original bank statement must still be reviewed.
 
 - Additional matching safeguard: only supplier payments/customer receipts recorded as PhonePe or UPI can be matched to a PhonePe screenshot. Cash and cheque entries are rejected even if date and amount happen to match.
+
+
+## Supplier invoice payment voucher attachments — 29 November 2026
+
+- Supplier invoice payment entry now accepts an optional JPG, PNG or WebP voucher image. The image is compressed before storage and attached to the payment record; payment history provides a view action.
+- The attachment is evidence only. It does not alter the cash/TDS amount, payment mode, accounting journal or bank reconciliation status.
+- Images remain in local browser storage with the payment record. Keep verified business backups and original voucher files; shared secure storage is still part of the final backend phase.
