@@ -15,7 +15,7 @@ function audit(x){
   if(isReturn&&String(m.direction).toUpperCase()!=='OUT')issues.push({area:'Supplier return',code:'supplier-return-not-outward',id:m.id});
   issues.push({area:isReturn?'Supplier return':'Stock adjustment',code:'legacy-movement-not-linked-to-material-master',id:m.id});
  });
- const returnIds=new Set(),fabricReturnTotals=new Map(),accessoryReturnTotals=new Map();
+ const returnIds=new Set(),fabricReturnTotals=new Map(),accessoryReturnTotals=new Map(),sourceReturnTotals=new Map();
  supplierReturns.forEach(r=>{
   const id=s(r.id),type=s(r.materialType),materialId=s(r.materialId),qty=Number(r.qty);
   if(!id||returnIds.has(id))issues.push({area:'Supplier return',code:'duplicate-or-missing-return-id',id});returnIds.add(id);
@@ -24,7 +24,19 @@ function audit(x){
   if(type==='Fabric'){const rows=fabricReturnTotals.get(materialId)||[];rows.push(r);fabricReturnTotals.set(materialId,rows);}
   else if(type==='Accessory'){const rows=accessoryReturnTotals.get(materialId)||[];rows.push(r);accessoryReturnTotals.set(materialId,rows);}
   else issues.push({area:'Supplier return',code:'unsupported-return-material-type',id});
+  if(r.sourceGrnId){
+   const grn=grnById.get(String(r.sourceGrnId)),po=grn&&poById.get(String(grn.poId));
+   if(!grn)issues.push({area:'Supplier return',code:'return-source-grn-not-found',id,sourceGrnId:r.sourceGrnId});
+   else{
+    if(!po||String(r.sourcePoId||'')!==String(grn.poId||''))issues.push({area:'Supplier return',code:'return-source-po-mismatch',id,sourceGrnId:grn.id});
+    if(po&&((po.supplierId&&String(po.supplierId)!==String(r.supplierId))||(!po.supplierId&&k(po.vendor)!==k(r.supplier))))issues.push({area:'Supplier return',code:'return-source-supplier-mismatch',id,sourceGrnId:grn.id});
+    const materialLinked=type==='Fabric'?fabrics.some(f=>String(f.id)===materialId&&String(f.grnId)===String(grn.id)):trim.some(m=>String(m.itemId)===materialId&&String(m.grnId)===String(grn.id)&&String(m.kind).toUpperCase()==='IN'&&m.category==='Purchase GRN');
+    if(!materialLinked)issues.push({area:'Supplier return',code:'return-source-material-mismatch',id,sourceGrnId:grn.id});
+    const sourceKey=type+'|'+String(grn.id)+'|'+materialId,rows=sourceReturnTotals.get(sourceKey)||{qty:0,grn,materialId,type};rows.qty+=Number.isFinite(qty)?qty:0;sourceReturnTotals.set(sourceKey,rows);
+   }
+  }else if(r.sourcePoId)issues.push({area:'Supplier return',code:'return-source-po-without-grn',id,sourcePoId:r.sourcePoId});
  });
+ sourceReturnTotals.forEach(v=>{if(v.qty>Number(v.grn.accepted||0)+.0001)issues.push({area:'Supplier return',code:'returns-exceed-source-grn-accepted',id:v.grn.id,materialId:v.materialId,type:v.type,returned:v.qty,accepted:Number(v.grn.accepted||0)});});
  const countIds=new Set(); const countPostingIds=new Set();
 
  stockCounts.forEach(c=>{const id=s(c.id),type=s(c.materialType),materialId=s(c.materialId),book=Number(c.bookQty),counted=Number(c.countedQty),variance=Number(c.variance);
