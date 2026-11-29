@@ -1349,3 +1349,8 @@ Manufacturing orders support `Colour|Size:Qty,Size:Qty; Colour|Size:Qty`. Produc
 - Procurement stock audit flags legacy material returns missing supplier ID/name so they can be reviewed and corrected before financial reconciliation.
 - Regression coverage added for supplier identity validation in debit-note and procurement-stock audit tests.
 - Supplier identity is operator-selected at return entry; it is not yet automatically inherited from the original PO/GRN. The return remains a local-browser record and must be checked against the original purchase documents. No automatic accounting journal or GST calculation is created.
+
+
+## Purchase-bill reconciliation — 29 November 2026
+
+Implemented a read-only `purchase-bill-reconciliation.js` helper and a supplier-account reconciliation panel. It cross-checks supplier invoice-number duplicates, bill-to-PO supplier identity, bill/PO/GRN linkage, mapped PO-line billed quantities against QC-accepted GRN quantities, billed rates against PO rates, payment supplier identity, cash and TDS portions, TDS register links and amounts, advance allocation sources and over-allocation, approved purchase returns, and only supplier debit notes marked Adjusted. It reports bill totals, settlement components and remaining due without posting or changing any accounting/stock data. Added functional tests and CI syntax/test steps. Limitations: bills without item-to-PO-line mappings remain flagged/unmatched rather than guessed; bills with no linked PO are exceptions; this is local-browser read-only reconciliation and does not create journal entries, validate GST, or replace CA review. CI result is pending at the time this entry was written.
