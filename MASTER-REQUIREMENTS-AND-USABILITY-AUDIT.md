@@ -1314,3 +1314,10 @@ Manufacturing orders support `Colour|Size:Qty,Size:Qty; Colour|Size:Qty`. Produc
 - Return quantities are checked against current available roll meters or accessory pieces before saving. Fabric and accessory running balances now subtract recorded supplier returns.
 - Inventory migration preview includes the supplier-return ledger and subtracts returns when checking negative material balances; duplicate IDs, missing references/reasons, invalid quantities and missing material references are flagged.
 - This is a recorded operational return, not a supplier debit-note accounting posting or approval workflow. Existing local browser storage remains the data store; server-side permissions and multi-user concurrency are still deferred to the final security/database phase.
+
+
+## Physical stock count capture — 29 November 2026
+
+- Added roll-wise physical meter counts and accessory-wise physical piece counts, capturing the book balance at count time, physical quantity, variance, count-sheet reference, reason, date and Pending review status.
+- Count records are non-posting: saving a count does not adjust stock. The inventory preview validates count IDs, material references, variance arithmetic, required references/reasons and review status, and reports pending counts.
+- Approval/rejection controls and posting an approved variance into the material ledger remain pending; this is deliberately not auto-adjusted because local browser identity is not a secure approver identity.
