@@ -1,0 +1,49 @@
+/* Read-only purchase-to-material-stock reconciliation. */
+(function(root){
+'use strict';
+const n=v=>Number(v||0),s=v=>String(v??'').trim(),k=v=>s(v).toLowerCase();
+function audit(x){
+ x=x||{};const pos=x.purchaseOrders||[],grns=x.grns||[],fabrics=x.fabricLots||[],accessories=x.accessories||[],cuts=x.fabricCuts||[],trim=x.trimMoves||[],issues=[];
+ const poById=new Map(pos.map(p=>[String(p.id),p])),grnById=new Map(grns.map(g=>[String(g.id),g]));
+ const fabricPostingByQc=new Map(),trimByQc=new Map();
+ fabrics.forEach(f=>(f.qcPostings||[]).forEach(p=>{const a=fabricPostingByQc.get(s(p.qcId))||[];a.push({fabric:f,posting:p});fabricPostingByQc.set(s(p.qcId),a)}));
+ trim.forEach(m=>{if(m.qcId){const a=trimByQc.get(s(m.qcId))||[];a.push(m);trimByQc.set(s(m.qcId),a)}});
+ const seenRolls=new Map();fabrics.forEach(f=>{const roll=k(f.roll);if(!roll)return;const a=seenRolls.get(roll)||[];a.push(f.id);seenRolls.set(roll,a)});
+ seenRolls.forEach((ids,roll)=>{if(ids.length>1)issues.push({area:'Fabric inward',code:'duplicate-roll-number',id:ids.join(',')})});
+ const qcIds=new Set();
+ grns.forEach(g=>{
+  const po=poById.get(String(g.poId)),line=po&&po.lines&&po.lines[Number(g.lineIndex)];
+  if(!po||!line){issues.push({area:'GRN',code:'missing-purchase-order-line',id:g.id});return}
+  const received=n(g.received),accepted=n(g.accepted),rejected=n(g.rejected);
+  if(received<0||accepted<0||rejected<0||accepted+rejected>received+.0001)issues.push({area:'GRN',code:'invalid-received-qc-quantities',id:g.id});
+  const inspections=Array.isArray(g.inspections)?g.inspections:[];
+  const inspectAccepted=inspections.reduce((a,q)=>a+n(q.accepted),0),inspectRejected=inspections.reduce((a,q)=>a+n(q.rejected),0);
+  if(Math.abs(inspectAccepted-accepted)>.0001||Math.abs(inspectRejected-rejected)>.0001)issues.push({area:'GRN',code:'inspection-total-mismatch',id:g.id});
+  inspections.forEach(q=>{
+   const qcId=s(q.id);if(!qcId){issues.push({area:'QC',code:'missing-qc-id',id:g.id});return}
+   if(qcIds.has(qcId))issues.push({area:'QC',code:'duplicate-qc-id',id:qcId});qcIds.add(qcId);
+   if(n(q.accepted)<=0)return;
+   if(line.itemType==='Fabric'){
+    const matches=fabricPostingByQc.get(qcId)||[];
+    if(matches.length!==1){issues.push({area:'Fabric inward',code:matches.length?'duplicate-fabric-qc-posting':'missing-fabric-qc-posting',id:qcId});return}
+    const {fabric,posting}=matches[0];
+    if(String(fabric.grnId)!==String(g.id)||String(fabric.poId)!==String(po.id)||n(posting.qty)!==n(q.accepted)||k(fabric.roll)!==k(g.roll)||k(fabric.code)!==k(line.code))issues.push({area:'Fabric inward',code:'fabric-qc-posting-mismatch',id:qcId});
+   }else if(line.itemType==='Accessory'){
+    const matches=trimByQc.get(qcId)||[];
+    if(matches.length!==1){issues.push({area:'Accessory inward',code:matches.length?'duplicate-accessory-qc-posting':'missing-accessory-qc-posting',id:qcId});return}
+    const m=matches[0];
+    if(String(m.grnId)!==String(g.id)||String(m.poId)!==String(po.id)||String(m.itemId)!==String(line.itemId)||String(m.kind).toUpperCase()!=='IN'||n(m.qty)!==n(q.accepted)||String(m.category)!=='Purchase GRN')issues.push({area:'Accessory inward',code:'accessory-qc-posting-mismatch',id:qcId});
+   }else issues.push({area:'GRN',code:'unsupported-item-type',id:g.id});
+  });
+ });
+ pos.forEach(p=>(p.lines||[]).forEach((line,i)=>{
+  const rows=grns.filter(g=>String(g.poId)===String(p.id)&&Number(g.lineIndex)===i);
+  const received=rows.reduce((a,g)=>a+n(g.received),0);
+  if(received>n(line.qty)+.0001)issues.push({area:'Purchase order',code:'grn-exceeds-po-quantity',id:p.id,line:i,received,ordered:n(line.qty)});
+ }));
+ fabrics.forEach(f=>{if(f.grnId&&!grnById.has(String(f.grnId)))issues.push({area:'Fabric inward',code:'orphan-grn-fabric-lot',id:f.id})});
+ trim.filter(m=>m.category==='Purchase GRN').forEach(m=>{if(m.grnId&&!grnById.has(String(m.grnId)))issues.push({area:'Accessory inward',code:'orphan-grn-accessory-movement',id:m.id})});
+ return {purchaseOrders:pos.length,grns:grns.length,fabricLots:fabrics.length,accessoryReceipts:trim.filter(m=>m.category==='Purchase GRN').length,issues,ok:issues.length===0};
+}
+root.PAProcurementStockAudit={audit};if(typeof module!=='undefined'&&module.exports)module.exports={audit};
+})(typeof globalThis!=='undefined'?globalThis:this);
