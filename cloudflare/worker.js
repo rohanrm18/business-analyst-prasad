@@ -92,7 +92,7 @@ async function storeSnapshotBackup(env,companyKey,payload,reason,userId){
 }
 async function cleanupSnapshotBackups(env){
   if(!env.DB||!env.BACKUPS)return;
-  const days=Math.max(30,Math.min(3650,Number(env.BACKUP_RETENTION_DAYS||365))),cutoff=new Date(Date.now()-days*86400000).toISOString();
+  const rawDays=Number(env.BACKUP_RETENTION_DAYS||365),days=Number.isFinite(rawDays)?Math.max(30,Math.min(3650,rawDays)):365,cutoff=new Date(Date.now()-days*86400000).toISOString();
   const rows=await env.DB.prepare("SELECT id,object_key FROM sync_snapshot_backups WHERE created_at<? ORDER BY created_at LIMIT 100").bind(cutoff).all();
   for(const row of rows.results||[]){
     await env.BACKUPS.delete(row.object_key);
@@ -368,7 +368,7 @@ export default {
       const auth=await requirePermission(request,env,"backups.read");if(auth.error)return send({error:auth.error},auth.status);
       const key=url.searchParams.get("company_key");if(!validKey(key))return send({error:"A valid company_key is required"},400);
       const rows=await env.DB.prepare("SELECT id,company_key,payload_sha256,size_bytes,reason,created_at,restored_at FROM sync_snapshot_backups WHERE company_key=? ORDER BY created_at DESC LIMIT 100").bind(key).all();
-      return send({backups:rows.results||[],retention_days:Math.max(30,Math.min(3650,Number(env.BACKUP_RETENTION_DAYS||365)))});
+      return send({backups:rows.results||[],retention_days:(Number.isFinite(Number(env.BACKUP_RETENTION_DAYS||365))?Math.max(30,Math.min(3650,Number(env.BACKUP_RETENTION_DAYS||365))):365)});
     }
     if(request.method==="POST"&&url.pathname==="/api/backups"){
       const auth=await requirePermission(request,env,"backups.write");if(auth.error)return send({error:auth.error},auth.status);
