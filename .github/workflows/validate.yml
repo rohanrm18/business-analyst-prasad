@@ -88,3 +88,6 @@ jobs:
 
       - name: Run Cloudflare authentication cryptography tests
         run: node --test tests/cloud-auth-core.test.mjs
+
+      - name: Run Cloudflare Worker route smoke tests
+        run: node --test tests/cloudflare-worker-smoke.test.mjs
