@@ -10,6 +10,8 @@ function validateClaim(input,returns,bills,notes){
  if(!returnSupplier)return 'This legacy material return has no supplier identity. Record a new return with its supplier selected.';
  if(!supplier||supplier!==returnSupplier)return 'The selected supplier must match the supplier recorded on the material return.';
  if(supplier!==String(b.supplier||'').trim().toLowerCase())return 'The material return supplier and purchase bill supplier must match.';
+ if(r.supplierId&&b.supplierId&&String(r.supplierId)!==String(b.supplierId))return 'The supplier master ID on the material return and purchase bill must match.';
+ if(r.sourcePoId&&String(r.sourcePoId)!==String(b.poId||''))return 'Choose a purchase bill linked to the original PO for this material return.';
  if((notes||[]).some(x=>x.returnId===r.id))return 'This material return is already linked to a debit-note claim.';
  const amount=Number(input.amount);
  if(!Number.isFinite(amount)||amount<=0)return 'Enter a positive debit-note amount.';
@@ -25,6 +27,9 @@ function audit(returns,bills,notes){
   const linkedReturn=(returns||[]).find(r=>String(r.id)===String(x.returnId));
   if(!linkedReturn)issues.push({code:'debit-note-missing-return',id:x.id});
   else if(!String(linkedReturn.supplier||'').trim()||String(linkedReturn.supplier).trim().toLowerCase()!==String(x.supplier||'').trim().toLowerCase())issues.push({code:'debit-note-return-supplier-mismatch',id:x.id});
+  else if(linkedReturn.supplierId&&x.supplierId&&String(linkedReturn.supplierId)!==String(x.supplierId))issues.push({code:'debit-note-return-supplier-id-mismatch',id:x.id});
+  const linkedBill=(bills||[]).find(b=>String(b.id)===String(x.billId));
+  if(linkedReturn&&linkedReturn.sourcePoId&&linkedBill&&String(linkedReturn.sourcePoId)!==String(linkedBill.poId||''))issues.push({code:'debit-note-return-po-mismatch',id:x.id});
   if(linked.has(String(x.returnId)))issues.push({code:'return-linked-to-multiple-debit-notes',id:x.id});linked.add(String(x.returnId));
   if(!(bills||[]).some(b=>String(b.id)===String(x.billId)&&String(b.supplier||'').trim().toLowerCase()===String(x.supplier||'').trim().toLowerCase()))issues.push({code:'debit-note-bill-supplier-mismatch',id:x.id});
   if(!Number.isFinite(Number(x.amount))||Number(x.amount)<=0||!String(x.debitNoteNo||'').trim())issues.push({code:'invalid-debit-note-amount-or-reference',id:x.id});
