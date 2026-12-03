@@ -106,6 +106,25 @@ async function recordLoginFailure(env,throttle){
 
 export default {
   async fetch(request,env){
+    const origin=request.headers.get("origin")||"";
+    const baseReply=reply;
+    const reply=(data,status=200)=>{
+      const response=baseReply(data,status);
+      if(origin&&env.APP_ORIGIN&&origin===env.APP_ORIGIN){
+        const headers=new Headers(response.headers);
+        headers.set("access-control-allow-origin",origin);
+        headers.set("access-control-allow-methods","GET, POST, OPTIONS");
+        headers.set("access-control-allow-headers","Authorization, Content-Type, X-Bootstrap-Token, X-Device-Label");
+        headers.set("access-control-max-age","600");
+        headers.set("vary","Origin");
+        return new Response(response.body,{status:response.status,headers});
+      }
+      return response;
+    };
+    if(request.method==="OPTIONS"){
+      if(!origin||!env.APP_ORIGIN||origin!==env.APP_ORIGIN)return reply({error:"Origin not allowed"},403);
+      return new Response(null,{status:204,headers:{"access-control-allow-origin":origin,"access-control-allow-methods":"GET, POST, OPTIONS","access-control-allow-headers":"Authorization, Content-Type, X-Bootstrap-Token, X-Device-Label","access-control-max-age":"600","vary":"Origin"}});
+    }
     const url=new URL(request.url);
 
     if(!env.DB&&url.pathname.startsWith("/api/auth/"))return reply({error:"Database binding is missing"},503);
