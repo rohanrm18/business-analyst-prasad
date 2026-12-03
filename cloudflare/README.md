@@ -54,7 +54,7 @@ Invoke-RestMethod -Method Post -Uri "https://YOUR_WORKER_URL/api/auth/bootstrap"
 
 Save the returned session token securely. Call `POST /api/auth/mfa/setup`, register the returned `otpauth_url` in an authenticator app, then call `POST /api/auth/mfa/confirm` with the current six-digit code. Save the one-time recovery codes offline. Owner and Accountant accounts cannot access protected APIs until MFA is verified.
 
-The Owner can create staff invitations with `POST /api/auth/invites`. The returned invite token must be delivered to the intended person through a verified channel. The recipient accepts it with `POST /api/auth/accept-invite`. The Owner can inspect accounts at `GET /api/auth/users`, set explicit permission overrides at `POST /api/auth/users/{id}/permissions`, and suspend accounts at `POST /api/auth/users/{id}/status`.
+The Owner can create staff invitations with `POST /api/auth/invites`. The returned invite token must be delivered to the intended person through a verified channel. The recipient accepts it with `POST /api/auth/accept-invite`. The Owner can inspect accounts at `GET /api/auth/users`, set explicit permission overrides at `POST /api/auth/users/{id}/permissions`, suspend accounts at `POST /api/auth/users/{id}/status`, inspect active/revoked sessions at `GET /api/auth/users/{id}/sessions`, and revoke sessions at `POST /api/auth/users/{id}/sessions/revoke`.
 
 ## Important unfinished production work
 
