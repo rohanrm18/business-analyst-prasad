@@ -291,8 +291,13 @@ export default {
     }
     if(!["POST","GET"].includes(request.method))return reply({error:"Method not allowed"},405);
     if(url.pathname!=="/api/sync"&&url.pathname!=="/api/latest"&&url.pathname!=="/api/whatsapp/consent"&&url.pathname!=="/api/whatsapp/reminders")return reply({error:"Not found"},404);
-    if(!await authorized(request,env,url.pathname.startsWith("/api/whatsapp/")?"WHATSAPP_SERVICE_TOKEN":"SYNC_TOKEN"))return reply({error:"Unauthorized"},401);
     if(!env.DB)return reply({error:"Database binding is missing"},503);
+    if(url.pathname.startsWith("/api/whatsapp/")){
+      if(!await authorized(request,env,"WHATSAPP_SERVICE_TOKEN"))return reply({error:"Unauthorized"},401);
+    }else{
+      const auth=await requirePermission(request,env,request.method==="POST"?"data.sync":"data.read");
+      if(auth.error)return reply({error:auth.error,code:auth.code},auth.status);
+    }
     if(request.method==="POST"&&url.pathname==="/api/sync"){
       const length=Number(request.headers.get("content-length")||0);
       if(length>1400000)return reply({error:"Payload too large"},413);
