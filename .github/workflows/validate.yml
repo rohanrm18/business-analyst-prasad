@@ -91,3 +91,6 @@ jobs:
 
       - name: Run Cloudflare Worker route smoke tests
         run: node --test tests/cloudflare-worker-smoke.test.mjs
+
+      - name: Run Tally import staging validation tests
+        run: node --test tests/tally-import-core.test.cjs
