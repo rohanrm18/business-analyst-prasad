@@ -1444,3 +1444,9 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Purchase-bill reconciliation now refuses to replace a material-return credit with an adjusted debit-note credit unless the note belongs to the same source PO and, where available, the same Supplier Master ID.
 - A mismatched note remains an audit exception and cannot reduce the bill due. The original approved return credit remains visible instead of silently applying a debit note against another PO.
 - Added regression coverage for source PO mismatch and supplier master mismatch. This is reconciliation logic only; it does not post journals or statutory GST entries.
+
+
+## Tally historical XML staging prototype — 3 December 2026
+- Added a Historical Data Import screen for Tally XML exports with a default voucher period of 1 April 2018 to 31 March 2026.
+- First-pass parser stages ledger masters, stock item masters and voucher headers with ledger entries, bill allocations and inventory entries; it reports duplicate voucher keys and date parse exceptions and exports a JSON staging package.
+- No source data is posted into production registers. The parser is not yet a full Tally migration: field mapping, tax breakup, cost centres, stock allocation, bill-wise settlement, import batch idempotency/rollback, opening balance control totals and CA/owner sign-off remain outstanding. Only synthetic or approved test exports should be used until the secure backend and backups are deployed.
