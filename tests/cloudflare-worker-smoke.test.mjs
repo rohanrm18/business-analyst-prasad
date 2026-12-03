@@ -32,3 +32,10 @@ test("Worker handles CORS preflight only for the configured origin", async () =>
   const denied = await worker.fetch(new Request("https://example.test/api/auth/login", { method: "OPTIONS", headers: { origin: "https://evil.example" } }), env);
   assert.equal(denied.status, 403);
 });
+
+test("snapshot sync and backup endpoints fail closed without D1", async () => {
+  const sync = await worker.fetch(new Request("https://example.test/api/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) }), {});
+  assert.equal(sync.status, 503);
+  const backups = await worker.fetch(new Request("https://example.test/api/backups", { method: "GET" }), {});
+  assert.equal(backups.status, 503);
+});
