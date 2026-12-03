@@ -1,6 +1,6 @@
 import { randomBytes, randomToken, sha256Hex, hashPassword, verifyPassword, encodeBase32, verifyTotp, matchingTotpStep, encryptSecret, decryptSecret, hasPermission } from "./auth-core.mjs";
 const JSON_HEADERS = {"content-type":"application/json; charset=utf-8","cache-control":"no-store"};
-function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:JSON_HEADERS});}
+function jsonReply(data,status=200){return new Response(JSON.stringify(data),{status,headers:JSON_HEADERS});}
 async function authorized(request,env,secretName="SYNC_TOKEN"){
   const header=request.headers.get("authorization")||"";
   const supplied=header.startsWith("Bearer ")?header.slice(7):"";
@@ -107,7 +107,7 @@ async function recordLoginFailure(env,throttle){
 export default {
   async fetch(request,env){
     const origin=request.headers.get("origin")||"";
-    const baseReply=reply;
+    const baseReply=jsonReply;
     const reply=(data,status=200)=>{
       const response=baseReply(data,status);
       if(origin&&env.APP_ORIGIN&&origin===env.APP_ORIGIN){
