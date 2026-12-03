@@ -160,12 +160,15 @@ export default {
         if(!env.MFA_ENCRYPTION_KEY)return send({error:"MFA service is not configured"},503);
         const secret=await decryptSecret(user.mfa_secret_ciphertext,env.MFA_ENCRYPTION_KEY);
         const matchedStep=await matchingTotpStep(secret,String(body.totp||""));
-        let accepted=matchedStep!==null&&matchedStep>Number(user.mfa_last_step||0);
-        if(accepted)await env.DB.prepare("UPDATE app_users SET mfa_last_step=? WHERE id=?").bind(matchedStep,user.id).run();
+        let accepted=false;
+        if(matchedStep!==null&&matchedStep>Number(user.mfa_last_step||0)){
+          const consumed=await env.DB.prepare("UPDATE app_users SET mfa_last_step=? WHERE id=? AND mfa_last_step<?").bind(matchedStep,user.id,matchedStep).run();
+          accepted=!!(consumed.meta&&consumed.meta.changes===1);
+        }
         if(!accepted&&typeof body.recovery_code==="string"){
           const codeHash=await sha256Hex(body.recovery_code.trim().toUpperCase());
-          const recovery=await env.DB.prepare("SELECT code_hash FROM app_recovery_codes WHERE user_id=? AND code_hash=? AND used_at IS NULL").bind(user.id,codeHash).first();
-          if(recovery){await env.DB.prepare("UPDATE app_recovery_codes SET used_at=? WHERE user_id=? AND code_hash=? AND used_at IS NULL").bind(nowIso(),user.id,codeHash).run();accepted=true;}
+          const consumed=await env.DB.prepare("UPDATE app_recovery_codes SET used_at=? WHERE user_id=? AND code_hash=? AND used_at IS NULL").bind(nowIso(),user.id,codeHash).run();
+          accepted=!!(consumed.meta&&consumed.meta.changes===1);
         }
         if(!accepted){await recordLoginFailure(env,throttle);await auditSecurity(env,{userId:user.id,role:user.role,type:"auth.mfa",outcome:"failure"});return send({error:"Email, password or authenticator code is incorrect"},401);}
         mfaVerified=true;
@@ -220,7 +223,8 @@ export default {
       const confirmBody=await request.clone().json().catch(()=>({})),matchedStep=await matchingTotpStep(secret,String(confirmBody.totp||""));
       if(matchedStep===null||matchedStep<=Number(user.mfa_last_step||0))return send({error:"Authenticator code is invalid or already used"},401);
       const encrypted=await encryptSecret(secret,env.MFA_ENCRYPTION_KEY),codes=Array.from({length:10},()=>randomToken(9).toUpperCase()),now=nowIso();
-      await env.DB.prepare("UPDATE app_users SET mfa_secret_ciphertext=?,mfa_pending_secret_ciphertext=NULL,mfa_setup_expires_at=NULL,mfa_enabled=1,mfa_last_step=?,updated_at=? WHERE id=?").bind(encrypted,matchedStep,now,auth.user.user_id).run();
+      const enabled=await env.DB.prepare("UPDATE app_users SET mfa_secret_ciphertext=?,mfa_pending_secret_ciphertext=NULL,mfa_setup_expires_at=NULL,mfa_enabled=1,mfa_last_step=?,updated_at=? WHERE id=? AND mfa_enabled=0 AND mfa_last_step<?").bind(encrypted,matchedStep,now,auth.user.user_id,matchedStep).run();
+      if(!enabled.meta||enabled.meta.changes!==1)return reply({error:"MFA setup was already completed in another session; sign in again"},409);
       await env.DB.prepare("UPDATE app_sessions SET mfa_verified=1 WHERE id=?").bind(auth.user.session_id).run();
       for(const code of codes)await env.DB.prepare("INSERT INTO app_recovery_codes (user_id,code_hash,created_at) VALUES (?,?,?)").bind(auth.user.user_id,await sha256Hex(code),now).run();
       await auditSecurity(env,{userId:auth.user.user_id,role:"owner",type:"auth.mfa.enable",outcome:"success"});
