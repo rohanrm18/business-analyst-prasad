@@ -12,3 +12,7 @@ database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 
 [triggers]
 crons = ["*/15 * * * *"]
+
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "prasad-business-backups"
