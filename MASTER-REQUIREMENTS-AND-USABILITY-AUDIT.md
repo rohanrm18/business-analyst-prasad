@@ -1456,3 +1456,8 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Added D1 migration 0004 and R2 binding for encrypted snapshot backup metadata and objects. Sync now writes a versioned R2 object before updating the current D1 snapshot; R2 failure blocks the sync.
 - Owner-only APIs can list backups, create manual copies and restore a selected snapshot. Restore first writes a pre-restore backup and verifies the selected R2 object's SHA-256. Scheduled retention defaults to 365 days.
 - The code is not deployed: the Cloudflare R2 bucket must be created, all four D1 schema/migrations applied and a real restore/retention drill performed. Full D1/auth table backups, off-provider disaster recovery, and end-to-end client-side encryption/key recovery remain outstanding.
+
+
+## Supplier return save-time PO-line validation — 3 December 2026
+- The fabric and accessory supplier-return forms now validate the selected GRN's exact PO line before saving: fabric code and Fabric line type for fabric rolls, accessory master ID and Accessory line type for accessories.
+- This mirrors the read-only procurement audit and blocks mismatched source lines at entry time instead of leaving them for later reconciliation. Existing source supplier, material and cumulative accepted quantity checks remain in place.
