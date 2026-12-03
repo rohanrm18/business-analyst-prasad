@@ -107,6 +107,159 @@ async function recordLoginFailure(env,throttle){
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
+
+    if(!env.DB&&url.pathname.startsWith("/api/auth/"))return reply({error:"Database binding is missing"},503);
+    if(url.pathname==="/api/auth/bootstrap"&&request.method==="POST"){
+      if(!env.BOOTSTRAP_TOKEN||!sameSecret(request.headers.get("x-bootstrap-token")||"",env.BOOTSTRAP_TOKEN))return reply({error:"Bootstrap authorization failed"},403);
+      const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM app_users").first();
+      if(Number(count&&count.count)>0)return reply({error:"Owner bootstrap has already been completed"},409);
+      let body;try{body=await request.json();}catch{return reply({error:"Invalid JSON"},400);}
+      const email=String(body.email||"").trim().toLowerCase(),displayName=String(body.display_name||"").trim();
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!safeText(displayName,120)||typeof body.password!=="string"||body.password.length<12)return reply({error:"Valid email, display name and password of at least 12 characters are required"},400);
+      const pass=await hashPassword(body.password),user={id:id(),email,display_name:displayName,role:"owner",status:"active",mfa_enabled:0};
+      const now=nowIso();
+      await env.DB.prepare("INSERT INTO app_users (id,email,display_name,role,status,password_hash,password_salt,password_iterations,mfa_enabled,must_reset_password,created_at,updated_at,password_changed_at) VALUES (?,?,?,'owner','active',?,?,?,0,0,?,?,?)")
+        .bind(user.id,email,displayName,pass.hash,pass.salt,pass.iterations,now,now,now).run();
+      const session=await createSession(env,user,request,false);
+      await auditSecurity(env,{userId:user.id,role:"owner",type:"owner.bootstrap",outcome:"success"});
+      return reply({ok:true,user:{id:user.id,email,display_name:displayName,role:"owner"},session_token:session.token,expires_at:session.expires_at,mfa_setup_required:true},201);
+    }
+    if(url.pathname==="/api/auth/login"&&request.method==="POST"){
+      let body;try{body=await request.json();}catch{return reply({error:"Invalid JSON"},400);}
+      const email=String(body.email||"").trim().toLowerCase(),ip=request.headers.get("cf-connecting-ip")||"unknown";
+      const throttle=await loginThrottle(env,email,ip);
+      if(throttle.locked)return reply({error:"Login temporarily unavailable. Try again later."},429);
+      const user=await env.DB.prepare("SELECT id,email,display_name,role,status,password_hash,password_salt,password_iterations,mfa_enabled,mfa_secret_ciphertext FROM app_users WHERE email=? COLLATE NOCASE").bind(email).first();
+      const stored=user?{hash:user.password_hash,salt:user.password_salt,iterations:user.password_iterations}:null;
+      const valid=!!user&&user.status==="active"&&await verifyPassword(String(body.password||""),stored);
+      if(!valid){
+        await recordLoginFailure(env,throttle);
+        await auditSecurity(env,{identityHash:throttle.key,type:"auth.login",outcome:"failure"});
+        return reply({error:"Email or password is incorrect"},401);
+      }
+      let mfaVerified=false;
+      if(user.mfa_enabled===1){
+        if(!env.MFA_ENCRYPTION_KEY)return reply({error:"MFA service is not configured"},503);
+        const secret=await decryptSecret(user.mfa_secret_ciphertext,env.MFA_ENCRYPTION_KEY);
+        let accepted=await verifyTotp(secret,String(body.totp||""));
+        if(!accepted&&typeof body.recovery_code==="string"){
+          const codeHash=await sha256Hex(body.recovery_code.trim().toUpperCase());
+          const recovery=await env.DB.prepare("SELECT code_hash FROM app_recovery_codes WHERE user_id=? AND code_hash=? AND used_at IS NULL").bind(user.id,codeHash).first();
+          if(recovery){await env.DB.prepare("UPDATE app_recovery_codes SET used_at=? WHERE user_id=? AND code_hash=? AND used_at IS NULL").bind(nowIso(),user.id,codeHash).run();accepted=true;}
+        }
+        if(!accepted){await recordLoginFailure(env,throttle);await auditSecurity(env,{userId:user.id,role:user.role,type:"auth.mfa",outcome:"failure"});return reply({error:"Email, password or authenticator code is incorrect"},401);}
+        mfaVerified=true;
+      }
+      await env.DB.prepare("DELETE FROM app_login_attempts WHERE identity_key=?").bind(throttle.key).run();
+      const session=await createSession(env,user,request,mfaVerified);
+      await auditSecurity(env,{userId:user.id,role:user.role,type:"auth.login",outcome:"success"});
+      return reply({ok:true,user:{id:user.id,email:user.email,display_name:user.display_name,role:user.role,mfa_enabled:!!user.mfa_enabled},session_token:session.token,expires_at:session.expires_at,mfa_setup_required:user.role==="owner"&&!user.mfa_enabled});
+    }
+    if(url.pathname==="/api/auth/accept-invite"&&request.method==="POST"){
+      let body;try{body=await request.json();}catch{return reply({error:"Invalid JSON"},400);}
+      const token=String(body.invite_token||""),tokenHash=await sha256Hex(token);
+      const invite=await env.DB.prepare("SELECT id,email,role,expires_at,accepted_at,revoked_at FROM app_invites WHERE token_hash=?").bind(tokenHash).first();
+      if(!invite||invite.accepted_at||invite.revoked_at||Date.parse(invite.expires_at)<=Date.now())return reply({error:"Invitation is invalid or expired"},400);
+      const displayName=String(body.display_name||"").trim();
+      if(!safeText(displayName,120)||typeof body.password!=="string"||body.password.length<12)return reply({error:"Display name and password of at least 12 characters are required"},400);
+      const pass=await hashPassword(body.password),user={id:id(),email:invite.email,display_name:displayName,role:invite.role,status:"active",mfa_enabled:0},now=nowIso();
+      try{
+        await env.DB.prepare("INSERT INTO app_users (id,email,display_name,role,status,password_hash,password_salt,password_iterations,mfa_enabled,must_reset_password,created_at,updated_at,password_changed_at) VALUES (?,?,?,?, 'active',?,?,?,0,0,?,?,?)")
+          .bind(user.id,user.email,user.display_name,user.role,pass.hash,pass.salt,pass.iterations,now,now,now).run();
+      }catch{return reply({error:"An account already exists for this invitation"},409);}
+      await env.DB.prepare("UPDATE app_invites SET accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(now,invite.id).run();
+      const session=await createSession(env,user,request,false);
+      await auditSecurity(env,{userId:user.id,role:user.role,type:"auth.invite.accept",outcome:"success"});
+      return reply({ok:true,user:{id:user.id,email:user.email,display_name:user.display_name,role:user.role},session_token:session.token,expires_at:session.expires_at},201);
+    }
+    if(url.pathname==="/api/auth/me"&&request.method==="GET"){
+      const auth=await sessionFor(request,env,true);if(auth.error)return reply({error:auth.error,code:auth.code},auth.status);
+      return reply({user:{id:auth.user.user_id,email:auth.user.email,display_name:auth.user.display_name,role:auth.user.role,mfa_enabled:!!auth.user.mfa_enabled,mfa_verified:!!auth.user.mfa_verified},permissions:auth.overrides});
+    }
+    if(url.pathname==="/api/auth/logout"&&request.method==="POST"){
+      const auth=await sessionFor(request,env,true);if(auth.error)return reply({error:auth.error},auth.status);
+      await env.DB.prepare("UPDATE app_sessions SET revoked_at=? WHERE id=?").bind(nowIso(),auth.user.session_id).run();
+      await auditSecurity(env,{userId:auth.user.user_id,role:auth.user.role,type:"auth.logout",outcome:"success"});
+      return reply({ok:true});
+    }
+    if(url.pathname==="/api/auth/mfa/setup"&&request.method==="POST"){
+      const auth=await sessionFor(request,env,true);if(auth.error)return reply({error:auth.error},auth.status);
+      if(auth.user.role!=="owner")return reply({error:"Only the owner can configure mandatory MFA in this setup"},403);
+      if(!env.MFA_ENCRYPTION_KEY)return reply({error:"MFA encryption is not configured"},503);
+      const secret=encodeBase32(randomBytes(20)),cipher=await encryptSecret(secret,env.MFA_ENCRYPTION_KEY),expires=new Date(Date.now()+10*60*1000).toISOString();
+      await env.DB.prepare("UPDATE app_users SET mfa_pending_secret_ciphertext=?,mfa_setup_expires_at=?,updated_at=? WHERE id=?").bind(cipher,expires,nowIso(),auth.user.user_id).run();
+      const label=encodeURIComponent("Prasad Business:"+auth.user.email),issuer=encodeURIComponent("Prasad Business");
+      return reply({ok:true,secret,otpauth_url:"otpauth://totp/"+label+"?secret="+secret+"&issuer="+issuer+"&algorithm=SHA1&digits=6&period=30",expires_at:expires});
+    }
+    if(url.pathname==="/api/auth/mfa/confirm"&&request.method==="POST"){
+      const auth=await sessionFor(request,env,true);if(auth.error)return reply({error:auth.error},auth.status);
+      if(auth.user.role!=="owner"||!env.MFA_ENCRYPTION_KEY)return reply({error:"MFA setup is unavailable"},403);
+      const user=await env.DB.prepare("SELECT mfa_pending_secret_ciphertext,mfa_setup_expires_at FROM app_users WHERE id=?").bind(auth.user.user_id).first();
+      if(!user||!user.mfa_pending_secret_ciphertext||Date.parse(user.mfa_setup_expires_at)<=Date.now())return reply({error:"Start MFA setup again; the setup code expired"},409);
+      const secret=await decryptSecret(user.mfa_pending_secret_ciphertext,env.MFA_ENCRYPTION_KEY);
+      if(!await verifyTotp(secret,String((await request.clone().json().catch(()=>({}))).totp||"")))return reply({error:"Authenticator code is invalid"},401);
+      const encrypted=await encryptSecret(secret,env.MFA_ENCRYPTION_KEY),codes=Array.from({length:10},()=>randomToken(9).toUpperCase()),now=nowIso();
+      await env.DB.prepare("UPDATE app_users SET mfa_secret_ciphertext=?,mfa_pending_secret_ciphertext=NULL,mfa_setup_expires_at=NULL,mfa_enabled=1,updated_at=? WHERE id=?").bind(encrypted,now,auth.user.user_id).run();
+      await env.DB.prepare("UPDATE app_sessions SET mfa_verified=1 WHERE id=?").bind(auth.user.session_id).run();
+      for(const code of codes)await env.DB.prepare("INSERT INTO app_recovery_codes (user_id,code_hash,created_at) VALUES (?,?,?)").bind(auth.user.user_id,await sha256Hex(code),now).run();
+      await auditSecurity(env,{userId:auth.user.user_id,role:"owner",type:"auth.mfa.enable",outcome:"success"});
+      return reply({ok:true,mfa_enabled:true,recovery_codes:codes});
+    }
+    if(url.pathname==="/api/auth/invites"&&request.method==="POST"){
+      const auth=await requirePermission(request,env,"users.manage");if(auth.error)return reply({error:auth.error},auth.status);
+      if(auth.user.role!=="owner")return reply({error:"Only the owner can invite users"},403);
+      let body;try{body=await request.json();}catch{return reply({error:"Invalid JSON"},400);}
+      const email=String(body.email||"").trim().toLowerCase(),role=String(body.role||"");
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["accountant","ca","manager","worker"].includes(role))return reply({error:"Valid email and permitted role are required"},400);
+      const token=randomToken(32),now=nowIso(),expires=new Date(Date.now()+72*60*60*1000).toISOString();
+      await env.DB.prepare("INSERT INTO app_invites (id,email,role,token_hash,created_by,created_at,expires_at) VALUES (?,?,?,?,?,?,?)").bind(id(),email,role,await sha256Hex(token),auth.user.user_id,now,expires).run();
+      await auditSecurity(env,{userId:auth.user.user_id,role:"owner",type:"auth.invite.create",outcome:"success",metadata:{email,role}});
+      return reply({ok:true,email,role,invite_token:token,expires_at:expires},201);
+    }
+    if(url.pathname==="/api/auth/users"&&request.method==="GET"){
+      const auth=await requirePermission(request,env,"users.manage");if(auth.error)return reply({error:auth.error},auth.status);
+      if(auth.user.role!=="owner")return reply({error:"Only the owner can view user administration"},403);
+      const users=await env.DB.prepare("SELECT id,email,display_name,role,status,mfa_enabled,created_at,last_login_at FROM app_users ORDER BY created_at").all();
+      return reply({users:users.results||[]});
+    }
+    const permissionMatch=url.pathname.match(/^\/api\/auth\/users\/([^/]+)\/permissions$/);
+    if(permissionMatch&&request.method==="POST"){
+      const auth=await requirePermission(request,env,"users.manage");if(auth.error)return reply({error:auth.error},auth.status);
+      if(auth.user.role!=="owner")return reply({error:"Only the owner can change permissions"},403);
+      let body;try{body=await request.json();}catch{return reply({error:"Invalid JSON"},400);}
+      if(!safeText(body.permission,100)||typeof body.granted!=="boolean")return reply({error:"Permission and boolean granted value are required"},400);
+      const target=await env.DB.prepare("SELECT id,role FROM app_users WHERE id=?").bind(permissionMatch[1]).first();
+      if(!target||target.role==="owner")return reply({error:"Target user is unavailable"},404);
+      await env.DB.prepare("INSERT INTO app_user_permissions (user_id,permission,granted,updated_by,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id,permission) DO UPDATE SET granted=excluded.granted,updated_by=excluded.updated_by,updated_at=excluded.updated_at")
+        .bind(target.id,body.permission,body.granted?1:0,auth.user.user_id,nowIso()).run();
+      await auditSecurity(env,{userId:auth.user.user_id,role:"owner",type:"auth.permission.change",outcome:"success",resourceId:target.id,metadata:{permission:body.permission,granted:body.granted}});
+      return reply({ok:true});
+    }
+    const statusMatch=url.pathname.match(/^\/api\/auth\/users\/([^/]+)\/status$/);
+    if(statusMatch&&request.method==="POST"){
+      const auth=await requirePermission(request,env,"users.manage");if(auth.error)return reply({error:auth.error},auth.status);
+      if(auth.user.role!=="owner")return reply({error:"Only the owner can suspend users"},403);
+      let body;try{body=await request.json();}catch{return reply({error:"Invalid JSON"},400);}
+      if(!["active","suspended"].includes(body.status))return reply({error:"Status must be active or suspended"},400);
+      const target=await env.DB.prepare("SELECT id,role FROM app_users WHERE id=?").bind(statusMatch[1]).first();
+      if(!target||target.role==="owner")return reply({error:"Target user is unavailable"},404);
+      await env.DB.prepare("UPDATE app_users SET status=?,updated_at=? WHERE id=?").bind(body.status,nowIso(),target.id).run();
+      if(body.status==="suspended")await env.DB.prepare("UPDATE app_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL").bind(nowIso(),target.id).run();
+      await auditSecurity(env,{userId:auth.user.user_id,role:"owner",type:"auth.user.status",outcome:"success",resourceId:target.id,metadata:{status:body.status}});
+      return reply({ok:true});
+    }
+    if(url.pathname==="/api/auth/change-password"&&request.method==="POST"){
+      const auth=await sessionFor(request,env,false);if(auth.error)return reply({error:auth.error},auth.status);
+      let body;try{body=await request.json();}catch{return reply({error:"Invalid JSON"},400);}
+      const user=await env.DB.prepare("SELECT password_hash,password_salt,password_iterations FROM app_users WHERE id=?").bind(auth.user.user_id).first();
+      if(!await verifyPassword(String(body.current_password||""),{hash:user.password_hash,salt:user.password_salt,iterations:user.password_iterations}))return reply({error:"Current password is incorrect"},401);
+      if(typeof body.new_password!=="string"||body.new_password.length<12)return reply({error:"New password must be at least 12 characters"},400);
+      const pass=await hashPassword(body.new_password),now=nowIso();
+      await env.DB.prepare("UPDATE app_users SET password_hash=?,password_salt=?,password_iterations=?,password_changed_at=?,updated_at=? WHERE id=?").bind(pass.hash,pass.salt,pass.iterations,now,now,auth.user.user_id).run();
+      await env.DB.prepare("UPDATE app_sessions SET revoked_at=? WHERE user_id=? AND id<>? AND revoked_at IS NULL").bind(now,auth.user.user_id,auth.user.session_id).run();
+      await auditSecurity(env,{userId:auth.user.user_id,role:auth.user.role,type:"auth.password.change",outcome:"success"});
+      return reply({ok:true});
+    }
     if(request.method==="GET"&&url.pathname==="/health")return reply({ok:true,service:"Prasad Business API",whatsapp:"server integration foundation; requires Meta credentials and customer consent"});
     if(url.pathname==="/api/whatsapp/webhook"&&request.method==="GET"){
       const mode=url.searchParams.get("hub.mode"),token=url.searchParams.get("hub.verify_token"),challenge=url.searchParams.get("hub.challenge");
