@@ -260,6 +260,25 @@ export default {
       await auditSecurity(env,{userId:auth.user.user_id,role:"owner",type:"auth.permission.change",outcome:"success",resourceId:target.id,metadata:{permission:body.permission,granted:body.granted}});
       return send({ok:true});
     }
+    const sessionsMatch=url.pathname.match(/^\/api\/auth\/users\/([^/]+)\/sessions$/);
+    if(sessionsMatch&&request.method==="GET"){
+      const auth=await requirePermission(request,env,"users.manage");if(auth.error)return send({error:auth.error},auth.status);
+      if(auth.user.role!=="owner")return send({error:"Only the owner can inspect user sessions"},403);
+      const target=await env.DB.prepare("SELECT id FROM app_users WHERE id=?").bind(sessionsMatch[1]).first();
+      if(!target)return send({error:"Target user not found"},404);
+      const sessions=await env.DB.prepare("SELECT id,device_label,created_at,last_seen_at,expires_at,revoked_at,mfa_verified FROM app_sessions WHERE user_id=? ORDER BY created_at DESC LIMIT 50").bind(target.id).all();
+      return send({sessions:sessions.results||[]});
+    }
+    const revokeSessionsMatch=url.pathname.match(/^\/api\/auth\/users\/([^/]+)\/sessions\/revoke$/);
+    if(revokeSessionsMatch&&request.method==="POST"){
+      const auth=await requirePermission(request,env,"users.manage");if(auth.error)return send({error:auth.error},auth.status);
+      if(auth.user.role!=="owner")return send({error:"Only the owner can revoke user sessions"},403);
+      const target=await env.DB.prepare("SELECT id FROM app_users WHERE id=?").bind(revokeSessionsMatch[1]).first();
+      if(!target)return send({error:"Target user not found"},404);
+      const now=nowIso(),result=await env.DB.prepare("UPDATE app_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL").bind(now,target.id).run();
+      await auditSecurity(env,{userId:auth.user.user_id,role:"owner",type:"auth.sessions.revoke",outcome:"success",resourceId:target.id,metadata:{revoked:Number(result.meta&&result.meta.changes||0)}});
+      return send({ok:true,revoked:Number(result.meta&&result.meta.changes||0)});
+    }
     const statusMatch=url.pathname.match(/^\/api\/auth\/users\/([^/]+)\/status$/);
     if(statusMatch&&request.method==="POST"){
       const auth=await requirePermission(request,env,"users.manage");if(auth.error)return send({error:auth.error},auth.status);
