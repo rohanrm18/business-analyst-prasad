@@ -66,14 +66,18 @@ export async function totpCode(secret, timestamp = Date.now(), step = 30, digits
   const binary = ((hmac[offset] & 127) << 24) | ((hmac[offset + 1] & 255) << 16) | ((hmac[offset + 2] & 255) << 8) | (hmac[offset + 3] & 255);
   return String(binary % (10 ** digits)).padStart(digits, "0");
 }
-export async function verifyTotp(secret, code, timestamp = Date.now(), window = 1) {
-  if (!/^\d{6}$/.test(String(code || ""))) return false;
+export async function matchingTotpStep(secret, code, timestamp = Date.now(), window = 1) {
+  if (!/^\d{6}$/.test(String(code || ""))) return null;
+  const current = Math.floor(timestamp / 30000);
   for (let offset = -window; offset <= window; offset++) {
     const expected = await totpCode(secret, timestamp + offset * 30000);
     let diff = 0; for (let i = 0; i < 6; i++) diff |= expected.charCodeAt(i) ^ String(code).charCodeAt(i);
-    if (diff === 0) return true;
+    if (diff === 0) return current + offset;
   }
-  return false;
+  return null;
+}
+export async function verifyTotp(secret, code, timestamp = Date.now(), window = 1) {
+  return (await matchingTotpStep(secret, code, timestamp, window)) !== null;
 }
 export async function encryptSecret(secret, rawKey) {
   const keyBytes = typeof rawKey === "string" ? base64UrlToBytes(rawKey) : rawKey;
