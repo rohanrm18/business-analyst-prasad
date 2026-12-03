@@ -1426,3 +1426,9 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - These images are evidence only; they do not validate tax payment with the bank, alter deduction liability or file a statutory return. Records remain local until secure shared storage is implemented.
 
 - TDS contractor-bill entry now rejects non-finite amounts, invalid dates, missing bill numbers and duplicate contractor bill numbers. Challan deposits reject future dates in addition to existing BSR, serial and positive-amount checks.
+
+
+## Supplier return original PO-line traceability — 3 December 2026
+- Strengthened the read-only procurement stock audit so a source-linked supplier return must match not only its GRN, PO and supplier, but also the exact PO line referenced by the GRN.
+- Fabric returns must match a Fabric PO line and the original fabric code; accessory returns must match an Accessory PO line and exact accessory master ID. Missing PO line indexes and wrong-line materials are reported as audit exceptions.
+- Added regression cases for wrong fabric code, wrong accessory item and missing source PO line. No stock or accounting records are silently repaired.
