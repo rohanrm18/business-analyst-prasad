@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
-import { hashPassword, verifyPassword, randomBytes, encodeBase32, decodeBase32, totpCode, verifyTotp, encryptSecret, decryptSecret, hasPermission } from "../cloudflare/auth-core.mjs";
+import { hashPassword, verifyPassword, randomBytes, encodeBase32, decodeBase32, totpCode, verifyTotp, matchingTotpStep, encryptSecret, decryptSecret, hasPermission } from "../cloudflare/auth-core.mjs";
 
 test("PBKDF2 password hashes verify only the correct password", async () => {
   const stored = await hashPassword("Prasad-Secure-Password-2026!");
@@ -44,3 +44,5 @@ test("role permissions are deny-by-default and owner-only wildcard", () => {
   assert.equal(hasPermission("manager", { "inventory.write": false }, "inventory.write"), false);
   assert.equal(hasPermission("worker", { "inventory.read": true }, "inventory.read"), true);
 });
+
+test('TOTP matched-step helper exposes the one-time counter for replay prevention', async () => {const secret='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';const code=await totpCode(secret,59000);assert.equal(await matchingTotpStep(secret,code,59000),1);assert.equal(await matchingTotpStep(secret,'000000',59000),null);});
