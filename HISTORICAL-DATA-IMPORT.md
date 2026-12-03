@@ -43,3 +43,10 @@
 - Partial import recovery and rollback.
 - Re-import of the same batch does not duplicate records.
 - Opening balances do not double count full transaction history.
+
+
+## Tally XML staging prototype — 3 December 2026
+
+The More → Historical Data Import screen now accepts one or more Tally XML export files (maximum 10 MB per file), defaults the voucher window to 2018-04-01 through 2026-03-31, and builds a downloadable JSON staging package. It extracts first-pass ledger masters (group, GSTIN/PAN and opening balance), stock item masters (group, unit and opening values), and voucher headers with ledger entries, bill allocations and inventory entries. Voucher date/type/number keys are deduplicated in the staging package, with duplicate keys and unparsed voucher dates reported.
+
+**This is not the completed migration.** The parser does not yet map every Tally release/report shape, GST tax breakup, cost centres, batches, godowns, payroll, bill-wise settlement, stock allocation, vouchers outside the configured period, or app-specific customer/supplier/style/size references. It does not write into production modules or the cloud database. The staging package must be checked against the source Tally company and reconciled before any import. CSV/XLSX templates, row-level mapping, idempotent import batches, rollback, opening-balance reconciliation and sign-off remain required.
