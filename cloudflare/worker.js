@@ -1,4 +1,4 @@
-import { randomBytes, randomToken, sha256Hex, hashPassword, verifyPassword, encodeBase32, verifyTotp, encryptSecret, decryptSecret, hasPermission } from "./auth-core.mjs";
+import { randomBytes, randomToken, sha256Hex, hashPassword, verifyPassword, encodeBase32, verifyTotp, matchingTotpStep, encryptSecret, decryptSecret, hasPermission } from "./auth-core.mjs";
 const JSON_HEADERS = {"content-type":"application/json; charset=utf-8","cache-control":"no-store"};
 function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:JSON_HEADERS});}
 async function authorized(request,env,secretName="SYNC_TOKEN"){
@@ -129,7 +129,7 @@ export default {
       const email=String(body.email||"").trim().toLowerCase(),ip=request.headers.get("cf-connecting-ip")||"unknown";
       const throttle=await loginThrottle(env,email,ip);
       if(throttle.locked)return reply({error:"Login temporarily unavailable. Try again later."},429);
-      const user=await env.DB.prepare("SELECT id,email,display_name,role,status,password_hash,password_salt,password_iterations,mfa_enabled,mfa_secret_ciphertext FROM app_users WHERE email=? COLLATE NOCASE").bind(email).first();
+      const user=await env.DB.prepare("SELECT id,email,display_name,role,status,password_hash,password_salt,password_iterations,mfa_enabled,mfa_secret_ciphertext,mfa_last_step FROM app_users WHERE email=? COLLATE NOCASE").bind(email).first();
       const stored=user?{hash:user.password_hash,salt:user.password_salt,iterations:user.password_iterations}:null;
       const valid=!!user&&user.status==="active"&&await verifyPassword(String(body.password||""),stored);
       if(!valid){
@@ -141,7 +141,9 @@ export default {
       if(user.mfa_enabled===1){
         if(!env.MFA_ENCRYPTION_KEY)return reply({error:"MFA service is not configured"},503);
         const secret=await decryptSecret(user.mfa_secret_ciphertext,env.MFA_ENCRYPTION_KEY);
-        let accepted=await verifyTotp(secret,String(body.totp||""));
+        const matchedStep=await matchingTotpStep(secret,String(body.totp||""));
+        let accepted=matchedStep!==null&&matchedStep>Number(user.mfa_last_step||0);
+        if(accepted)await env.DB.prepare("UPDATE app_users SET mfa_last_step=? WHERE id=?").bind(matchedStep,user.id).run();
         if(!accepted&&typeof body.recovery_code==="string"){
           const codeHash=await sha256Hex(body.recovery_code.trim().toUpperCase());
           const recovery=await env.DB.prepare("SELECT code_hash FROM app_recovery_codes WHERE user_id=? AND code_hash=? AND used_at IS NULL").bind(user.id,codeHash).first();
@@ -194,12 +196,13 @@ export default {
     if(url.pathname==="/api/auth/mfa/confirm"&&request.method==="POST"){
       const auth=await sessionFor(request,env,true);if(auth.error)return reply({error:auth.error},auth.status);
       if(auth.user.role!=="owner"||!env.MFA_ENCRYPTION_KEY)return reply({error:"MFA setup is unavailable"},403);
-      const user=await env.DB.prepare("SELECT mfa_pending_secret_ciphertext,mfa_setup_expires_at FROM app_users WHERE id=?").bind(auth.user.user_id).first();
+      const user=await env.DB.prepare("SELECT mfa_pending_secret_ciphertext,mfa_setup_expires_at,mfa_last_step FROM app_users WHERE id=?").bind(auth.user.user_id).first();
       if(!user||!user.mfa_pending_secret_ciphertext||Date.parse(user.mfa_setup_expires_at)<=Date.now())return reply({error:"Start MFA setup again; the setup code expired"},409);
       const secret=await decryptSecret(user.mfa_pending_secret_ciphertext,env.MFA_ENCRYPTION_KEY);
-      if(!await verifyTotp(secret,String((await request.clone().json().catch(()=>({}))).totp||"")))return reply({error:"Authenticator code is invalid"},401);
+      const confirmBody=await request.clone().json().catch(()=>({})),matchedStep=await matchingTotpStep(secret,String(confirmBody.totp||""));
+      if(matchedStep===null||matchedStep<=Number(user.mfa_last_step||0))return reply({error:"Authenticator code is invalid or already used"},401);
       const encrypted=await encryptSecret(secret,env.MFA_ENCRYPTION_KEY),codes=Array.from({length:10},()=>randomToken(9).toUpperCase()),now=nowIso();
-      await env.DB.prepare("UPDATE app_users SET mfa_secret_ciphertext=?,mfa_pending_secret_ciphertext=NULL,mfa_setup_expires_at=NULL,mfa_enabled=1,updated_at=? WHERE id=?").bind(encrypted,now,auth.user.user_id).run();
+      await env.DB.prepare("UPDATE app_users SET mfa_secret_ciphertext=?,mfa_pending_secret_ciphertext=NULL,mfa_setup_expires_at=NULL,mfa_enabled=1,mfa_last_step=?,updated_at=? WHERE id=?").bind(encrypted,matchedStep,now,auth.user.user_id).run();
       await env.DB.prepare("UPDATE app_sessions SET mfa_verified=1 WHERE id=?").bind(auth.user.session_id).run();
       for(const code of codes)await env.DB.prepare("INSERT INTO app_recovery_codes (user_id,code_hash,created_at) VALUES (?,?,?)").bind(auth.user.user_id,await sha256Hex(code),now).run();
       await auditSecurity(env,{userId:auth.user.user_id,role:"owner",type:"auth.mfa.enable",outcome:"success"});
