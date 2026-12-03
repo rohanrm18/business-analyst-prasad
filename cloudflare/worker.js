@@ -82,6 +82,23 @@ async function requirePermission(request,env,permission){
   if(!hasPermission(auth.user.role,auth.overrides,permission))return {error:"Permission denied",status:403};
   return auth;
 }
+async function storeSnapshotBackup(env,companyKey,payload,reason,userId){
+  if(!env.BACKUPS)throw new Error("R2 backup bucket is not configured");
+  const now=nowIso(),backupId=id(),objectKey=companyKey+"/"+now.slice(0,10)+"/"+backupId+".enc",digest=await sha256Hex(payload);
+  await env.BACKUPS.put(objectKey,payload,{httpMetadata:{contentType:"application/octet-stream"},customMetadata:{company_key:companyKey,reason,created_at:now}});
+  await env.DB.prepare("INSERT INTO sync_snapshot_backups (id,company_key,object_key,payload_sha256,size_bytes,reason,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)")
+    .bind(backupId,companyKey,objectKey,digest,payload.length,reason,userId||null,now).run();
+  return {id:backupId,company_key:companyKey,created_at:now,reason,size_bytes:payload.length};
+}
+async function cleanupSnapshotBackups(env){
+  if(!env.DB||!env.BACKUPS)return;
+  const days=Math.max(30,Math.min(3650,Number(env.BACKUP_RETENTION_DAYS||365))),cutoff=new Date(Date.now()-days*86400000).toISOString();
+  const rows=await env.DB.prepare("SELECT id,object_key FROM sync_snapshot_backups WHERE created_at<? ORDER BY created_at LIMIT 100").bind(cutoff).all();
+  for(const row of rows.results||[]){
+    await env.BACKUPS.delete(row.object_key);
+    await env.DB.prepare("DELETE FROM sync_snapshot_backups WHERE id=?").bind(row.id).run();
+  }
+}
 async function createSession(env,user,request,mfaVerified){
   const token=randomToken(32),hash=await sha256Hex(token),now=nowIso(),expires=new Date(Date.now()+12*60*60*1000).toISOString();
   await env.DB.prepare("INSERT INTO app_sessions (id,user_id,token_hash,created_at,last_seen_at,expires_at,device_label,ip_hash,user_agent,mfa_verified) VALUES (?,?,?,?,?,?,?,?,?,?)")
