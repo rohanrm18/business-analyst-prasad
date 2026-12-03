@@ -354,7 +354,7 @@ let tallyImportDraft=null;
 function tallyTag(node){return String(node&&node.localName||node&&node.nodeName||'').split(':').pop().toUpperCase();}
 function tallyChild(node,name){for(const child of Array.from(node.children||[]))if(tallyTag(child)===name)return String(child.textContent||'').trim();return '';}
 function tallyNumber(value){const n=Number(String(value||'').replace(/,/g,'').replace(/[₹,]/g,'').trim());return Number.isFinite(n)?n:null;}
-function tallyDate(value){const raw=String(value||'').trim();if(/^\\d{8}$/.test(raw))return raw.slice(0,4)+'-'+raw.slice(4,6)+'-'+raw.slice(6,8);if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw))return raw;return '';}
+function tallyDate(value){return window.PrasadTallyImportCore?window.PrasadTallyImportCore.normalizeDate(value):'';}
 function tallyDescendants(node,names){return Array.from(node.getElementsByTagName('*')).filter(x=>names.includes(tallyTag(x)));}
 function parseTallyXml(xml,fileName,from,to){
  const doc=new DOMParser().parseFromString(xml,'application/xml');
@@ -380,14 +380,12 @@ function bindTallyImport(){
   const files=Array.from(file&&file.files||[]),from=document.getElementById('tally-from').value,to=document.getElementById('tally-to').value;
   if(!files.length){alert('Choose one or more Tally XML export files.');return;}
   if(!from||!to||from>to){alert('Choose a valid migration date range.');return;}
-  if(files.some(x=>!x.name.toLowerCase().endsWith('.xml')||x.size>10*1024*1024)){alert('Select XML files only. Each file must be 10 MB or smaller. Split large Tally exports by report or financial year.');return;}
+  if(files.some(x=>!x.name.toLowerCase().endsWith('.xml')||x.size>10*1024*1024)||files.reduce((n,x)=>n+x.size,0)>50*1024*1024){alert('Select XML files only, with a maximum of 10 MB each and 50 MB total. Split large Tally exports by report or financial year.');return;}
   run.disabled=true;status.textContent='Reading and validating XML exports…';
   try{
    const parsed=await Promise.all(files.map(async x=>parseTallyXml(await x.text(),x.name,from,to)));
    const ledgers=parsed.flatMap(x=>x.ledgers),stockItems=parsed.flatMap(x=>x.stockItems),vouchers=parsed.flatMap(x=>x.vouchers),errors=parsed.flatMap(x=>x.errors);
-   const voucherKeys=new Map(),duplicates=[];
-   vouchers.forEach(v=>{const key=[v.date,v.type,v.number].join('|').toLowerCase();if(voucherKeys.has(key))duplicates.push({key,first:voucherKeys.get(key).sourceFile,duplicate:v.sourceFile});else voucherKeys.set(key,v);});
-   const deduped=[...voucherKeys.values()];
+   const dedupe=window.PrasadTallyImportCore.dedupeVouchers(vouchers),deduped=dedupe.unique,duplicates=dedupe.duplicates;
    tallyImportDraft={format:'prasad-tally-import-staging',version:1,period:{from,to},companies:[...new Set(parsed.map(x=>x.company).filter(Boolean))],sourceFiles:files.map(x=>x.name),createdAt:new Date().toISOString(),ledgers:[...new Map(ledgers.map(x=>[x.name.toLowerCase(),x])).values()],stockItems:[...new Map(stockItems.map(x=>[x.name.toLowerCase(),x])).values()],vouchers:deduped,duplicateVouchers:duplicates,errors};
    status.innerHTML='<b>XML review complete — staging only</b><br>'+tallyImportDraft.companies.length+' company name(s) · '+tallyImportDraft.ledgers.length+' ledger masters · '+tallyImportDraft.stockItems.length+' stock items · '+deduped.length+' unique vouchers in period · '+duplicates.length+' duplicate voucher keys · '+errors.length+' date/parse exceptions.<br><span class="hint">No records have been imported into business ledgers. Review this package with your accountant/CA before any migration.</span>';
    exportBtn.hidden=false;
