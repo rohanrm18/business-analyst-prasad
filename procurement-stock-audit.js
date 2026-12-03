@@ -30,8 +30,12 @@ function audit(x){
    else{
     if(!po||String(r.sourcePoId||'')!==String(grn.poId||''))issues.push({area:'Supplier return',code:'return-source-po-mismatch',id,sourceGrnId:grn.id});
     if(po&&((po.supplierId&&String(po.supplierId)!==String(r.supplierId))||(!po.supplierId&&k(po.vendor)!==k(r.supplier))))issues.push({area:'Supplier return',code:'return-source-supplier-mismatch',id,sourceGrnId:grn.id});
-    const materialLinked=type==='Fabric'?fabrics.some(f=>String(f.id)===materialId&&String(f.grnId)===String(grn.id)):trim.some(m=>String(m.itemId)===materialId&&String(m.grnId)===String(grn.id)&&String(m.kind).toUpperCase()==='IN'&&m.category==='Purchase GRN');
+    const fabricSource=type==='Fabric'?fabrics.find(f=>String(f.id)===materialId&&String(f.grnId)===String(grn.id)):null,accessorySource=type==='Accessory'?trim.find(m=>String(m.itemId)===materialId&&String(m.grnId)===String(grn.id)&&String(m.kind).toUpperCase()==='IN'&&m.category==='Purchase GRN'):null,materialLinked=type==='Fabric'?!!fabricSource:!!accessorySource;
     if(!materialLinked)issues.push({area:'Supplier return',code:'return-source-material-mismatch',id,sourceGrnId:grn.id});
+    const poLine=po&&Array.isArray(po.lines)?po.lines[Number(grn.lineIndex)]:null;
+    if(!poLine)issues.push({area:'Supplier return',code:'return-source-po-line-not-found',id,sourceGrnId:grn.id,lineIndex:grn.lineIndex});
+    else if(type==='Fabric'&&(String(poLine.itemType||'').toLowerCase()!=='fabric'||k(poLine.code)!==k(fabricSource&&fabricSource.code)))issues.push({area:'Supplier return',code:'return-source-po-line-material-mismatch',id,sourceGrnId:grn.id});
+    else if(type==='Accessory'&&(String(poLine.itemType||'').toLowerCase()!=='accessory'||String(poLine.itemId||'')!==materialId))issues.push({area:'Supplier return',code:'return-source-po-line-material-mismatch',id,sourceGrnId:grn.id});
     const sourceKey=type+'|'+String(grn.id)+'|'+materialId,rows=sourceReturnTotals.get(sourceKey)||{qty:0,grn,materialId,type};rows.qty+=Number.isFinite(qty)?qty:0;sourceReturnTotals.set(sourceKey,rows);
    }
   }else if(r.sourcePoId)issues.push({area:'Supplier return',code:'return-source-po-without-grn',id,sourcePoId:r.sourcePoId});
