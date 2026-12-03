@@ -27,7 +27,17 @@ Verify each command reports success. Keep a pre-migration backup and never run t
 
 ## 3. Set Worker secrets
 
-Generate these locally on the trusted Windows computer; do not send them to ChatGPT.
+Generate these locally on the trusted Windows computer; do not send them to ChatGPT. Example PowerShell creates two independent 32-byte random values; save the first as the one-time bootstrap token and the second as the MFA key:
+
+```powershell
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$rng.GetBytes($bytes)
+$BOOTSTRAP_TOKEN = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+$rng.GetBytes($bytes)
+$MFA_ENCRYPTION_KEY = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+$rng.Dispose()
+```
 
 - `BOOTSTRAP_TOKEN`: long random one-time value.
 - `MFA_ENCRYPTION_KEY`: exactly 32 cryptographically random bytes, encoded as base64url.
