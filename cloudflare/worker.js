@@ -193,7 +193,7 @@ export default {
       await env.DB.prepare("UPDATE app_invites SET accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(now,invite.id).run();
       const session=await createSession(env,user,request,false);
       await auditSecurity(env,{userId:user.id,role:user.role,type:"auth.invite.accept",outcome:"success"});
-      return send({ok:true,user:{id:user.id,email:user.email,display_name:user.display_name,role:user.role},session_token:session.token,expires_at:session.expires_at},201);
+      return send({ok:true,user:{id:user.id,email:user.email,display_name:user.display_name,role:user.role},session_token:session.token,expires_at:session.expires_at,mfa_setup_required:["owner","accountant"].includes(user.role)},201);
     }
     if(url.pathname==="/api/auth/me"&&request.method==="GET"){
       const auth=await sessionFor(request,env,true);if(auth.error)return send({error:auth.error,code:auth.code},auth.status);
@@ -208,6 +208,7 @@ export default {
     if(url.pathname==="/api/auth/mfa/setup"&&request.method==="POST"){
       const auth=await sessionFor(request,env,true);if(auth.error)return send({error:auth.error},auth.status);
       if(!["owner","accountant"].includes(auth.user.role))return send({error:"MFA setup is only enabled for privileged financial accounts"},403);
+      if(auth.user.mfa_enabled)return send({error:"MFA is already enabled for this account"},409);
       if(!env.MFA_ENCRYPTION_KEY)return send({error:"MFA encryption is not configured"},503);
       const secret=encodeBase32(randomBytes(20)),cipher=await encryptSecret(secret,env.MFA_ENCRYPTION_KEY),expires=new Date(Date.now()+10*60*1000).toISOString();
       await env.DB.prepare("UPDATE app_users SET mfa_pending_secret_ciphertext=?,mfa_setup_expires_at=?,updated_at=? WHERE id=?").bind(cipher,expires,nowIso(),auth.user.user_id).run();
