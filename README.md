@@ -379,3 +379,8 @@ For colour-size manufacturing orders, cutting records require garment colour and
 - The production Packing stage is an operational output record. It does not itself create a sales-order carton packing slip, post finished stock, or authorize invoicing. Existing approved carton packing slips and invoice controls remain the separate commercial fulfilment process; explicit MO-to-sales-order traceability and full carton-level production allocation remain to be integrated.
 - Added a desktop-install action for supported Chrome/Edge PWA installation, plus fallback installation instructions. The app remains the same responsive web app, installable as a desktop app window; this is not a compiled Windows `.exe`.
 - Desktop install depends on the deployed HTTPS site, valid manifest icons, browser install eligibility and successful service-worker registration. Verify on an actual Windows desktop after Pages deployment.
+
+
+## Cloud backend preparation
+
+The Cloudflare Worker now contains authentication/MFA/permission endpoints and R2 encrypted snapshot backup routes, but it is not deployed or connected to the PWA. See [Cloudflare deployment and security acceptance checklist](CLOUDFLARE-DEPLOYMENT-CHECKLIST.md) before configuring a Cloudflare account. Do not use real business data until the checklist and the remaining PWA integration gates are complete.
