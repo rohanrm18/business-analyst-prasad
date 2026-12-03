@@ -11,7 +11,7 @@ const base64UrlToBytes = value => {
   return Uint8Array.from(raw, c => c.charCodeAt(0));
 };
 export function randomBytes(length = 32) {
-  if (!Number.isInteger(length) || length < 16 || length > 128) throw new RangeError("Invalid random byte length");
+  if (!Number.isInteger(length) || length < 8 || length > 128) throw new RangeError("Invalid random byte length");
   return crypto.getRandomValues(new Uint8Array(length));
 }
 export function randomToken(length = 32) { return bytesToBase64Url(randomBytes(length)); }
