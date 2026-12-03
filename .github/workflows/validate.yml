@@ -15,6 +15,13 @@ jobs:
       - name: Check all application JavaScript syntax
         run: |
           set -e
+          for file in cloudflare/worker.js cloudflare/auth-core.mjs; do
+            echo "Checking $file"
+            node --check "$file"
+          done
+      - name: Check all application JavaScript syntax
+        run: |
+          set -e
           for file in app.js backup-core.js erp.js compliance.js supplier-ledger.js supplier-debit-notes.js tds-ca-handover.js dispatch.js advanced-workflows.js partial-dispatch.js contractor-payables.js fulfilment-quantity.js inventory-ledger.js dispatch-audit.js production-stock-audit.js procurement-stock-audit.js purchase-bill-reconciliation.js; do
             echo "Checking $file"
             node --check "$file"
