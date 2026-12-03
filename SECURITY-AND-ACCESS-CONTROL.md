@@ -52,3 +52,10 @@ The current app must not be represented as production-secure or multi-user-ready
 9. Cross-user/company data access is blocked at the database/API boundary.
 10. Label Studio cannot query or infer private financial data.
 11. Backup restore, key rotation and account recovery are tested using synthetic data before production.
+
+
+## Authentication API implementation status — 3 December 2026
+
+The Cloudflare Worker source now includes first-owner bootstrap, individual password login, login throttling, 12-hour absolute / 30-minute idle sessions, logout, password changes, owner-created invitations, role/permission administration, account suspension and server-side permission checks for the encrypted sync endpoints. Passwords use PBKDF2-SHA-256; Owner and Accountant accounts require TOTP MFA, with AES-GCM-encrypted MFA secrets, single-use recovery codes and TOTP replay-step protection. D1 migration `0003_authentication-hardening.sql` adds invitation, MFA setup/replay and security-event storage. Authentication cryptography and Worker smoke tests are being added to CI.
+
+**This is code in the repository, not an active deployed security service.** The PWA still has no integrated login/session UI, its operational modules still store records in browser localStorage, and its role-specific screens and business APIs are not yet enforced through this Worker. Cloudflare D1 migrations and secrets have not been applied, the Worker has not been deployed, and the snapshot encryption/key recovery and backup/recovery system are incomplete. The app must remain on synthetic/test data until those steps and the mandatory acceptance tests above are completed.
