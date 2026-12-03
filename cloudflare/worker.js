@@ -1,3 +1,4 @@
+import { randomBytes, randomToken, sha256Hex, hashPassword, verifyPassword, encodeBase32, verifyTotp, encryptSecret, decryptSecret, hasPermission } from "./auth-core.mjs";
 const JSON_HEADERS = {"content-type":"application/json; charset=utf-8","cache-control":"no-store"};
 function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:JSON_HEADERS});}
 async function authorized(request,env,secretName="SYNC_TOKEN"){
@@ -48,6 +49,61 @@ async function processWhatsAppQueue(env){
     }
   }
 }
+
+const nowIso=()=>new Date().toISOString();
+const id=()=>crypto.randomUUID();
+const sameSecret=(a,b)=>{if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
+async function auditSecurity(env,event){
+  if(!env.DB)return;
+  await env.DB.prepare("INSERT INTO app_security_events (id,actor_user_id,identity_hash,event_type,outcome,metadata_json,created_at) VALUES (?,?,?,?,?,?,?)")
+    .bind(id(),event.userId||null,event.identityHash||null,event.type,event.outcome,JSON.stringify(event.metadata||{}).slice(0,2000),nowIso()).run();
+  if(event.userId)await env.DB.prepare("INSERT INTO app_audit_log (id,actor_user_id,actor_role,action,resource_type,resource_id,outcome,details_json,created_at) VALUES (?,?,?,?,?,?,?,?,?)")
+    .bind(id(),event.userId,event.role||null,event.type,"security",event.resourceId||null,event.outcome,JSON.stringify(event.metadata||{}).slice(0,2000),nowIso()).run();
+}
+async function sessionFor(request,env,allowMfaSetup=false){
+  const header=request.headers.get("authorization")||"",token=header.startsWith("Bearer ")?header.slice(7):"";
+  if(!token)return {error:"Authentication required",status:401};
+  const tokenHash=await sha256Hex(token),row=await env.DB.prepare("SELECT s.id AS session_id,s.user_id,s.mfa_verified,s.expires_at,s.last_seen_at,u.email,u.display_name,u.role,u.status,u.mfa_enabled FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL").bind(tokenHash).first();
+  if(!row||row.status!=="active")return {error:"Session is invalid",status:401};
+  const now=Date.now(),expires=Date.parse(row.expires_at),last=Date.parse(row.last_seen_at);
+  if(!Number.isFinite(expires)||expires<=now||!Number.isFinite(last)||now-last>30*60*1000){
+    await env.DB.prepare("UPDATE app_sessions SET revoked_at=? WHERE id=?").bind(nowIso(),row.session_id).run();
+    return {error:"Session expired",status:401};
+  }
+  if(row.role==="owner"&&(!row.mfa_enabled||!row.mfa_verified)&&!allowMfaSetup)return {error:"Owner MFA setup or verification is required",status:403,code:"MFA_REQUIRED"};
+  if(now-last>60*1000)await env.DB.prepare("UPDATE app_sessions SET last_seen_at=? WHERE id=? AND revoked_at IS NULL").bind(nowIso(),row.session_id).run();
+  const perms=await env.DB.prepare("SELECT permission,granted FROM app_user_permissions WHERE user_id=?").bind(row.user_id).all();
+  const overrides={};for(const p of perms.results||[])overrides[p.permission]=p.granted===1;
+  return {user:row,overrides,tokenHash};
+}
+async function requirePermission(request,env,permission){
+  const auth=await sessionFor(request,env,false);
+  if(auth.error)return auth;
+  if(!hasPermission(auth.user.role,auth.overrides,permission))return {error:"Permission denied",status:403};
+  return auth;
+}
+async function createSession(env,user,request,mfaVerified){
+  const token=randomToken(32),hash=await sha256Hex(token),now=nowIso(),expires=new Date(Date.now()+12*60*60*1000).toISOString();
+  await env.DB.prepare("INSERT INTO app_sessions (id,user_id,token_hash,created_at,last_seen_at,expires_at,device_label,ip_hash,user_agent,mfa_verified) VALUES (?,?,?,?,?,?,?,?,?,?)")
+    .bind(id(),user.id,hash,now,now,expires,String(request.headers.get("x-device-label")||"").slice(0,120),await sha256Hex(request.headers.get("cf-connecting-ip")||"unknown"),String(request.headers.get("user-agent")||"").slice(0,300),mfaVerified?1:0).run();
+  await env.DB.prepare("UPDATE app_users SET last_login_at=?,updated_at=? WHERE id=?").bind(now,now,user.id).run();
+  return {token,expires_at:expires};
+}
+async function loginThrottle(env,email,ip){
+  const key=await sha256Hex(String(email||"").trim().toLowerCase()+"|"+String(ip||""));
+  const row=await env.DB.prepare("SELECT failures,window_started_at,locked_until FROM app_login_attempts WHERE identity_key=?").bind(key).first();
+  if(row&&row.locked_until&&Date.parse(row.locked_until)>Date.now())return {key,locked:true};
+  if(row&&Date.now()-Date.parse(row.window_started_at)<15*60*1000&&Number(row.failures)>=5)return {key,locked:true};
+  return {key,locked:false,row};
+}
+async function recordLoginFailure(env,throttle){
+  const now=nowIso(),fresh=!throttle.row||Date.now()-Date.parse(throttle.row.window_started_at)>=15*60*1000;
+  const failures=fresh?1:Number(throttle.row.failures)+1,locked=failures>=5?new Date(Date.now()+15*60*1000).toISOString():null;
+  await env.DB.prepare("INSERT INTO app_login_attempts (identity_key,failures,window_started_at,locked_until) VALUES (?,?,?,?) ON CONFLICT(identity_key) DO UPDATE SET failures=excluded.failures,window_started_at=excluded.window_started_at,locked_until=excluded.locked_until")
+    .bind(throttle.key,failures,fresh?now:throttle.row.window_started_at,locked).run();
+  return locked;
+}
+
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
