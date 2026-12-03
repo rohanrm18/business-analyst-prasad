@@ -4,6 +4,7 @@ compatibility_date = "2026-11-21"
 
 [vars]
 APP_ORIGIN = "https://rohanrm18.github.io"
+BACKUP_RETENTION_DAYS = "365"
 
 [[d1_databases]]
 binding = "DB"
