@@ -52,4 +52,6 @@ Thermal printer connectivity and barcode scanning depend on the actual printer m
 - Month-end closing checklist and CSV export: implemented in the CA workspace.
 - Existing CSV and Excel-compatible working exports: available in relevant modules.
 - Windows browser and real printer acceptance: pending physical testing.
-- Cross-device shared database, secure login, MFA, role enforcement, cloud backup and tested recovery: final security/cloud phase, not active yet.
+- Cloudflare password/MFA/session/permission and R2 snapshot backup source code: implemented in repository but not deployed or connected to the PWA.
+- Cross-device shared business database, client-side encryption/key recovery, role-aware app screens/business APIs, full D1 backups and tested recovery: not yet active.
+- Windows browser and real printer acceptance: requires the Owner to run the checklist on the actual office PC, browser, printers and label stock.
