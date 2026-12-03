@@ -32,6 +32,12 @@ function audit(x){
   if(note.supplier&&key(note.supplier)!==key(bill.supplier)){
    issues.push({area:'Supplier debit note',code:'debit-note-return-supplier-mismatch',id:note.id,returnId:rid});return;
   }
+  if(ret.supplierId&&note.supplierId&&String(ret.supplierId)!==String(note.supplierId)){
+   issues.push({area:'Supplier debit note',code:'debit-note-return-supplier-id-mismatch',id:note.id,returnId:rid});return;
+  }
+  if(ret.sourcePoId&&String(ret.sourcePoId)!==String(bill.poId||'')){
+   issues.push({area:'Supplier debit note',code:'debit-note-return-po-mismatch',id:note.id,returnId:rid});return;
+  }
   if(!Number.isFinite(Number(note.amount))||Number(note.amount)<=0){
    issues.push({area:'Supplier debit note',code:'invalid-adjusted-debit-note-amount',id:note.id,returnId:rid});return;
   }
