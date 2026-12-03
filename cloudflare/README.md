@@ -27,7 +27,7 @@ Example commands from this folder:
 ```powershell
 npx wrangler d1 execute prasad-business-analyst --remote --file=./schema.sql
 npx wrangler d1 execute prasad-business-analyst --remote --file=./migrations/0002_security.sql
-npx wrangler d1 execute prasad-business-analyst --remote --file=./migrations/0003-authentication-hardening.sql
+npx wrangler d1 execute prasad-business-analyst --remote --file=./migrations/0003_authentication-hardening.sql
 ```
 
 Run each migration once, verify the D1 output, and take a database backup before schema changes. Do not run these against a production database until the D1 database ID and account have been reviewed.
@@ -68,3 +68,8 @@ The Owner can create staff invitations with `POST /api/auth/invites`. The return
 ## Security boundaries
 
 Never expose Tally's local XML/HTTP port to the public internet. Never put bootstrap, MFA, session or WhatsApp secrets in the browser, GitHub or chat. Use synthetic data until deployment, front-end integration, cross-user authorization tests, backup restore tests and an independent security review are complete.
+
+
+## Browser origin and CORS
+
+`wrangler.toml` sets `APP_ORIGIN` to `https://rohanrm18.github.io`. The Worker returns CORS headers only for this exact origin and rejects other browser preflights. If the Pages site moves to a custom domain, update `APP_ORIGIN` to that exact origin before deployment. Do not use `*` for this authenticated API.
