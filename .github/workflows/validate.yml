@@ -78,3 +78,6 @@ jobs:
 
       - name: Run TDS voucher evidence handover tests
         run: node --test tests/tds-evidence-handover.test.cjs
+
+      - name: Run Cloudflare authentication cryptography tests
+        run: node --test tests/cloud-auth-core.test.mjs
