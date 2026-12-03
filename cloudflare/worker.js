@@ -352,13 +352,50 @@ export default {
       return send({ok:true});
     }
     if(!["POST","GET"].includes(request.method))return send({error:"Method not allowed"},405);
-    if(url.pathname!=="/api/sync"&&url.pathname!=="/api/latest"&&url.pathname!=="/api/whatsapp/consent"&&url.pathname!=="/api/whatsapp/reminders")return send({error:"Not found"},404);
+    const backupRestoreMatch=url.pathname.match(/^\/api\/backups\/([^/]+)\/restore$/);
+    const allowedPath=url.pathname==="/api/sync"||url.pathname==="/api/latest"||url.pathname==="/api/backups"||!!backupRestoreMatch||url.pathname==="/api/whatsapp/consent"||url.pathname==="/api/whatsapp/reminders";
+    if(!allowedPath)return send({error:"Not found"},404);
     if(!env.DB)return send({error:"Database binding is missing"},503);
     if(url.pathname.startsWith("/api/whatsapp/")){
       if(!await authorized(request,env,"WHATSAPP_SERVICE_TOKEN"))return send({error:"Unauthorized"},401);
     }else{
-      const auth=await requirePermission(request,env,request.method==="POST"?"data.sync":"data.read");
+      const permission=backupRestoreMatch?"backups.restore":url.pathname==="/api/backups"?(request.method==="GET"?"backups.read":"backups.write"):(request.method==="POST"?"data.sync":"data.read");
+      const auth=await requirePermission(request,env,permission);
       if(auth.error)return send({error:auth.error,code:auth.code},auth.status);
+    }
+    if(request.method==="GET"&&url.pathname==="/api/backups"){
+      const auth=await requirePermission(request,env,"backups.read");if(auth.error)return send({error:auth.error},auth.status);
+      const key=url.searchParams.get("company_key");if(!validKey(key))return send({error:"A valid company_key is required"},400);
+      const rows=await env.DB.prepare("SELECT id,company_key,payload_sha256,size_bytes,reason,created_at,restored_at FROM sync_snapshot_backups WHERE company_key=? ORDER BY created_at DESC LIMIT 100").bind(key).all();
+      return send({backups:rows.results||[],retention_days:Math.max(30,Math.min(3650,Number(env.BACKUP_RETENTION_DAYS||365)))});
+    }
+    if(request.method==="POST"&&url.pathname==="/api/backups"){
+      const auth=await requirePermission(request,env,"backups.write");if(auth.error)return send({error:auth.error},auth.status);
+      let body;try{body=await request.json();}catch{return send({error:"Invalid JSON"},400);}
+      if(!validKey(body.company_key))return send({error:"A valid company_key is required"},400);
+      const row=await env.DB.prepare("SELECT encrypted_payload FROM sync_snapshots WHERE company_key=?").bind(body.company_key).first();
+      if(!row)return send({error:"No current encrypted snapshot exists for this company"},404);
+      if(!env.BACKUPS)return send({error:"Independent R2 backup storage is not configured"},503);
+      try{const backup=await storeSnapshotBackup(env,body.company_key,row.encrypted_payload,"manual",auth.user.user_id);await auditSecurity(env,{userId:auth.user.user_id,role:auth.user.role,type:"backup.create",outcome:"success",metadata:{backupId:backup.id,companyKey:body.company_key}});return send({ok:true,backup},201);}
+      catch(error){return send({error:"Backup could not be stored; no snapshot was changed",detail:String(error).slice(0,300)},503);}
+    }
+    if(backupRestoreMatch&&request.method==="POST"){
+      const auth=await requirePermission(request,env,"backups.restore");if(auth.error)return send({error:auth.error},auth.status);
+      let body;try{body=await request.json();}catch{return send({error:"Invalid JSON"},400);}
+      if(body.confirm!==true||!validKey(body.company_key))return send({error:"Explicit confirmation and a valid company_key are required"},400);
+      if(!env.BACKUPS)return send({error:"Independent R2 backup storage is not configured"},503);
+      const backup=await env.DB.prepare("SELECT id,company_key,object_key,payload_sha256 FROM sync_snapshot_backups WHERE id=? AND company_key=?").bind(backupRestoreMatch[1],body.company_key).first();
+      if(!backup)return send({error:"Backup was not found for this company"},404);
+      const current=await env.DB.prepare("SELECT encrypted_payload FROM sync_snapshots WHERE company_key=?").bind(body.company_key).first();
+      if(current){try{await storeSnapshotBackup(env,body.company_key,current.encrypted_payload,"pre-restore",auth.user.user_id);}catch(error){return send({error:"Pre-restore safety backup failed; restore was cancelled",detail:String(error).slice(0,300)},503);}}
+      const object=await env.BACKUPS.get(backup.object_key);if(!object)return send({error:"Backup object is missing from R2; restore was cancelled"},503);
+      const payload=await object.text();
+      if(typeof payload!=="string"||payload.length<16||payload.length>1300000||!/^[A-Za-z0-9+/]+={0,2}$/.test(payload)||await sha256Hex(payload)!==backup.payload_sha256)return send({error:"Backup integrity validation failed; restore was cancelled"},422);
+      const now=nowIso();
+      await env.DB.prepare("INSERT INTO sync_snapshots (company_key,encrypted_payload,synced_at) VALUES (?,?,?) ON CONFLICT(company_key) DO UPDATE SET encrypted_payload=excluded.encrypted_payload,synced_at=excluded.synced_at").bind(body.company_key,payload,now).run();
+      await env.DB.prepare("UPDATE sync_snapshot_backups SET restored_at=? WHERE id=?").bind(now,backup.id).run();
+      await auditSecurity(env,{userId:auth.user.user_id,role:auth.user.role,type:"backup.restore",outcome:"success",resourceId:backup.id,metadata:{companyKey:body.company_key}});
+      return send({ok:true,restored_backup_id:backup.id,restored_at:now});
     }
     if(request.method==="POST"&&url.pathname==="/api/sync"){
       const length=Number(request.headers.get("content-length")||0);
@@ -369,9 +406,11 @@ export default {
       const {company_key,encrypted_payload}=body||{};
       if(!validKey(company_key))return send({error:"company_key must be a SHA-256 hex identifier"},400);
       if(typeof encrypted_payload!=="string"||encrypted_payload.length<16||encrypted_payload.length>1300000||!/^[A-Za-z0-9+/]+={0,2}$/.test(encrypted_payload))return send({error:"encrypted_payload must be base64 ciphertext within the size limit"},400);
-      const now=new Date().toISOString();
+      if(!env.BACKUPS)return send({error:"Independent R2 backup storage is not configured; sync was not saved"},503);
+      let backup;try{backup=await storeSnapshotBackup(env,company_key,encrypted_payload,"sync-version",null);}catch(error){return send({error:"Backup storage failed; sync was not saved",detail:String(error).slice(0,300)},503);}
+      const now=nowIso();
       await env.DB.prepare("INSERT INTO sync_snapshots (company_key, encrypted_payload, synced_at) VALUES (?, ?, ?) ON CONFLICT(company_key) DO UPDATE SET encrypted_payload=excluded.encrypted_payload, synced_at=excluded.synced_at").bind(company_key,encrypted_payload,now).run();
-      return send({ok:true,synced_at:now,stored:"ciphertext"});
+      return send({ok:true,synced_at:now,stored:"ciphertext",backup_id:backup.id});
     }
     if(request.method==="GET"&&url.pathname==="/api/latest"){
       const key=url.searchParams.get("company_key");
@@ -409,5 +448,5 @@ export default {
     }
     return send({error:"Not found"},404);
   },
-  async scheduled(event,env,ctx){ctx.waitUntil(processWhatsAppQueue(env));}
+  async scheduled(event,env,ctx){ctx.waitUntil(Promise.all([processWhatsAppQueue(env),cleanupSnapshotBackups(env)]));}
 };
