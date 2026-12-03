@@ -1438,3 +1438,9 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Supplier debit-note claims now require the selected purchase bill to belong to the same source PO as the material supplier return whenever the return has an original PO link.
 - Where both records carry Supplier Master IDs, the IDs must match in addition to the supplier name. The read-only debit-note audit flags PO and supplier-ID mismatches so invalid claims are not treated as valid reconciliation evidence.
 - Regression coverage added for valid source PO matching, wrong-PO bills and supplier master ID mismatch. This remains a supplier claim/adjustment workflow; it does not create statutory GST credit notes or post journals automatically.
+
+
+## Cross-module material return and supplier bill control — 3 December 2026
+- Purchase-bill reconciliation now refuses to replace a material-return credit with an adjusted debit-note credit unless the note belongs to the same source PO and, where available, the same Supplier Master ID.
+- A mismatched note remains an audit exception and cannot reduce the bill due. The original approved return credit remains visible instead of silently applying a debit note against another PO.
+- Added regression coverage for source PO mismatch and supplier master mismatch. This is reconciliation logic only; it does not post journals or statutory GST entries.
