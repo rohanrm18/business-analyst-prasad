@@ -1450,3 +1450,9 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Added a Historical Data Import screen for Tally XML exports with a default voucher period of 1 April 2018 to 31 March 2026.
 - First-pass parser stages ledger masters, stock item masters and voucher headers with ledger entries, bill allocations and inventory entries; it reports duplicate voucher keys and date parse exceptions and exports a JSON staging package.
 - No source data is posted into production registers. The parser is not yet a full Tally migration: field mapping, tax breakup, cost centres, stock allocation, bill-wise settlement, import batch idempotency/rollback, opening balance control totals and CA/owner sign-off remain outstanding. Only synthetic or approved test exports should be used until the secure backend and backups are deployed.
+
+
+## Cloudflare encrypted snapshot backup and restore source — 3 December 2026
+- Added D1 migration 0004 and R2 binding for encrypted snapshot backup metadata and objects. Sync now writes a versioned R2 object before updating the current D1 snapshot; R2 failure blocks the sync.
+- Owner-only APIs can list backups, create manual copies and restore a selected snapshot. Restore first writes a pre-restore backup and verifies the selected R2 object's SHA-256. Scheduled retention defaults to 365 days.
+- The code is not deployed: the Cloudflare R2 bucket must be created, all four D1 schema/migrations applied and a real restore/retention drill performed. Full D1/auth table backups, off-provider disaster recovery, and end-to-end client-side encryption/key recovery remain outstanding.
