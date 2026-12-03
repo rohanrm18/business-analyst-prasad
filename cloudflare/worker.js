@@ -70,7 +70,7 @@ async function sessionFor(request,env,allowMfaSetup=false){
     await env.DB.prepare("UPDATE app_sessions SET revoked_at=? WHERE id=?").bind(nowIso(),row.session_id).run();
     return {error:"Session expired",status:401};
   }
-  if(row.role==="owner"&&(!row.mfa_enabled||!row.mfa_verified)&&!allowMfaSetup)return {error:"Owner MFA setup or verification is required",status:403,code:"MFA_REQUIRED"};
+  if(["owner","accountant"].includes(row.role)&&(!row.mfa_enabled||!row.mfa_verified)&&!allowMfaSetup)return {error:"Owner MFA setup or verification is required",status:403,code:"MFA_REQUIRED"};
   if(now-last>60*1000)await env.DB.prepare("UPDATE app_sessions SET last_seen_at=? WHERE id=? AND revoked_at IS NULL").bind(nowIso(),row.session_id).run();
   const perms=await env.DB.prepare("SELECT permission,granted FROM app_user_permissions WHERE user_id=?").bind(row.user_id).all();
   const overrides={};for(const p of perms.results||[])overrides[p.permission]=p.granted===1;
@@ -155,7 +155,7 @@ export default {
       await env.DB.prepare("DELETE FROM app_login_attempts WHERE identity_key=?").bind(throttle.key).run();
       const session=await createSession(env,user,request,mfaVerified);
       await auditSecurity(env,{userId:user.id,role:user.role,type:"auth.login",outcome:"success"});
-      return reply({ok:true,user:{id:user.id,email:user.email,display_name:user.display_name,role:user.role,mfa_enabled:!!user.mfa_enabled},session_token:session.token,expires_at:session.expires_at,mfa_setup_required:user.role==="owner"&&!user.mfa_enabled});
+      return reply({ok:true,user:{id:user.id,email:user.email,display_name:user.display_name,role:user.role,mfa_enabled:!!user.mfa_enabled},session_token:session.token,expires_at:session.expires_at,mfa_setup_required:["owner","accountant"].includes(user.role)&&!user.mfa_enabled});
     }
     if(url.pathname==="/api/auth/accept-invite"&&request.method==="POST"){
       let body;try{body=await request.json();}catch{return reply({error:"Invalid JSON"},400);}
@@ -186,7 +186,7 @@ export default {
     }
     if(url.pathname==="/api/auth/mfa/setup"&&request.method==="POST"){
       const auth=await sessionFor(request,env,true);if(auth.error)return reply({error:auth.error},auth.status);
-      if(auth.user.role!=="owner")return reply({error:"Only the owner can configure mandatory MFA in this setup"},403);
+      if(!["owner","accountant"].includes(auth.user.role))return reply({error:"MFA setup is only enabled for privileged financial accounts"},403);
       if(!env.MFA_ENCRYPTION_KEY)return reply({error:"MFA encryption is not configured"},503);
       const secret=encodeBase32(randomBytes(20)),cipher=await encryptSecret(secret,env.MFA_ENCRYPTION_KEY),expires=new Date(Date.now()+10*60*1000).toISOString();
       await env.DB.prepare("UPDATE app_users SET mfa_pending_secret_ciphertext=?,mfa_setup_expires_at=?,updated_at=? WHERE id=?").bind(cipher,expires,nowIso(),auth.user.user_id).run();
@@ -195,7 +195,7 @@ export default {
     }
     if(url.pathname==="/api/auth/mfa/confirm"&&request.method==="POST"){
       const auth=await sessionFor(request,env,true);if(auth.error)return reply({error:auth.error},auth.status);
-      if(auth.user.role!=="owner"||!env.MFA_ENCRYPTION_KEY)return reply({error:"MFA setup is unavailable"},403);
+      if(!["owner","accountant"].includes(auth.user.role)||!env.MFA_ENCRYPTION_KEY)return reply({error:"MFA setup is unavailable"},403);
       const user=await env.DB.prepare("SELECT mfa_pending_secret_ciphertext,mfa_setup_expires_at,mfa_last_step FROM app_users WHERE id=?").bind(auth.user.user_id).first();
       if(!user||!user.mfa_pending_secret_ciphertext||Date.parse(user.mfa_setup_expires_at)<=Date.now())return reply({error:"Start MFA setup again; the setup code expired"},409);
       const secret=await decryptSecret(user.mfa_pending_secret_ciphertext,env.MFA_ENCRYPTION_KEY);
