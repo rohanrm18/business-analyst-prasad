@@ -1432,3 +1432,9 @@ Hardened supplier advance allocation so a saved advance can only be applied to a
 - Strengthened the read-only procurement stock audit so a source-linked supplier return must match not only its GRN, PO and supplier, but also the exact PO line referenced by the GRN.
 - Fabric returns must match a Fabric PO line and the original fabric code; accessory returns must match an Accessory PO line and exact accessory master ID. Missing PO line indexes and wrong-line materials are reported as audit exceptions.
 - Added regression cases for wrong fabric code, wrong accessory item and missing source PO line. No stock or accounting records are silently repaired.
+
+
+## Material-return debit-note source PO matching — 3 December 2026
+- Supplier debit-note claims now require the selected purchase bill to belong to the same source PO as the material supplier return whenever the return has an original PO link.
+- Where both records carry Supplier Master IDs, the IDs must match in addition to the supplier name. The read-only debit-note audit flags PO and supplier-ID mismatches so invalid claims are not treated as valid reconciliation evidence.
+- Regression coverage added for valid source PO matching, wrong-PO bills and supplier master ID mismatch. This remains a supplier claim/adjustment workflow; it does not create statutory GST credit notes or post journals automatically.
