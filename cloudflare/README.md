@@ -87,3 +87,6 @@ Never expose Tally's local XML/HTTP port to the public internet. Never put boots
 ## Browser origin and CORS
 
 `wrangler.toml` sets `APP_ORIGIN` to `https://rohanrm18.github.io`. The Worker returns CORS headers only for this exact origin and rejects other browser preflights. If the Pages site moves to a custom domain, update `APP_ORIGIN` to that exact origin before deployment. Do not use `*` for this authenticated API.
+
+
+For the account-owner deployment steps and release gates, see [CLOUDFLARE-DEPLOYMENT-CHECKLIST.md](../CLOUDFLARE-DEPLOYMENT-CHECKLIST.md).
