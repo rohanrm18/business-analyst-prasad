@@ -5,6 +5,7 @@ PRAGMA foreign_keys = ON;
 ALTER TABLE app_users ADD COLUMN mfa_pending_secret_ciphertext TEXT;
 ALTER TABLE app_users ADD COLUMN mfa_setup_expires_at TEXT;
 ALTER TABLE app_users ADD COLUMN password_changed_at TEXT;
+ALTER TABLE app_users ADD COLUMN mfa_last_step INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE app_sessions ADD COLUMN mfa_verified INTEGER NOT NULL DEFAULT 0 CHECK (mfa_verified IN (0,1));
 
 CREATE TABLE IF NOT EXISTS app_invites (
