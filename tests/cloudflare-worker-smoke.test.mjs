@@ -17,3 +17,18 @@ test("unknown API routes do not disclose internal details", async () => {
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: "Not found" });
 });
+
+test("Worker allows only the configured GitHub Pages origin", async () => {
+  const env = { APP_ORIGIN: "https://rohanrm18.github.io" };
+  const allowed = await worker.fetch(new Request("https://example.test/health", { headers: { origin: env.APP_ORIGIN } }), env);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), env.APP_ORIGIN);
+  const denied = await worker.fetch(new Request("https://example.test/health", { headers: { origin: "https://evil.example" } }), env);
+  assert.equal(denied.headers.get("access-control-allow-origin"), null);
+});
+test("Worker handles CORS preflight only for the configured origin", async () => {
+  const env = { APP_ORIGIN: "https://rohanrm18.github.io" };
+  const allowed = await worker.fetch(new Request("https://example.test/api/auth/login", { method: "OPTIONS", headers: { origin: env.APP_ORIGIN } }), env);
+  assert.equal(allowed.status, 204);
+  const denied = await worker.fetch(new Request("https://example.test/api/auth/login", { method: "OPTIONS", headers: { origin: "https://evil.example" } }), env);
+  assert.equal(denied.status, 403);
+});
