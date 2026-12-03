@@ -51,9 +51,9 @@ Set secrets using Wrangler; never commit them or paste them into source code:
 - `BOOTSTRAP_TOKEN` — long random one-time secret for initial Owner creation.
 - `MFA_ENCRYPTION_KEY` — 32 random bytes encoded as base64url, used only to encrypt TOTP secrets at rest.
 - `WHATSAPP_SERVICE_TOKEN` — separate service credential for WhatsApp consent/reminder endpoints, if that integration is enabled.
+- `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, and `WHATSAPP_PHONE_NUMBER_ID` — only if the Meta WhatsApp integration is configured.
 
 `APP_ORIGIN` is a non-secret Worker variable in `wrangler.toml`; `BACKUP_RETENTION_DAYS` is optional and defaults to 365.
-- `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, and `WHATSAPP_PHONE_NUMBER_ID` — only if the Meta WhatsApp integration is configured.
 
 The old `SYNC_TOKEN` is not the authentication mechanism for `/api/sync` or `/api/latest`; those routes now require an authenticated session with server-side permission. WhatsApp service routes use their separate service token.
 
